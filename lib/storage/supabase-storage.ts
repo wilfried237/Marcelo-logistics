@@ -17,7 +17,11 @@ export function supabaseDocumentStorage(): DocumentStorage {
       if (error) throw new Error("storage upload failed");
     },
     async remove(key) {
-      await bucket().remove([key]);
+      // Supabase reports failures in the result instead of throwing. A failed removal must
+      // throw, so the caller keeps the metadata row (no untracked file left in storage).
+      // Removing a file that is already gone returns no error: retries are safe.
+      const { error } = await bucket().remove([key]);
+      if (error) throw new Error("storage remove failed");
     },
     async signedUrl(key, expiresInSeconds) {
       const { data, error } = await bucket().createSignedUrl(key, expiresInSeconds, { download: true });
