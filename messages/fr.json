@@ -671,7 +671,8 @@
         "case_messages": "Message ou note",
         "contact_enquiries": "Demande de contact",
         "customers": "Client",
-        "profiles": "Rôle utilisateur"
+        "profiles": "Rôle utilisateur",
+        "legal_holds": "Conservation légale"
       }
     },
     "calc": {
@@ -832,9 +833,37 @@
         },
         "jobNames": {
           "expire-quotes": "Expiration des devis (quotidienne)",
-          "process-emails": "Envoi des e-mails en attente (quotidien)"
+          "process-emails": "Envoi des e-mails en attente (quotidien)",
+          "retention": "Contrôle de conservation des documents (quotidien)"
         }
       }
+    },
+    "legalHolds": {
+      "title": "Conservations légales",
+      "intro": "Une conservation légale suspend la suppression programmée de tous les documents de ce dossier jusqu’à sa levée par un administrateur.",
+      "activeCount": "{count, plural, one {# conservation légale active} other {# conservations légales actives}}",
+      "statusActive": "Active",
+      "statusReleased": "Levée",
+      "scopes": {
+        "shipment": "Envoi",
+        "quote_request": "Demande de devis",
+        "document": "Document"
+      },
+      "placedBy": "Mise en place par {name} le {date}",
+      "releasedBy": "Levée par {name} le {date}",
+      "anAdmin": "un administrateur",
+      "none": "Aucune conservation légale.",
+      "adminOnly": "Seuls les administrateurs peuvent mettre en place ou lever une conservation légale.",
+      "reason": "Motif de la conservation",
+      "reasonHint": "Obligatoire (3 à 500 caractères). Enregistré dans le journal d’audit avec votre nom et l’heure.",
+      "place": "Mettre en place la conservation",
+      "placing": "Mise en place…",
+      "releaseReason": "Motif de la levée",
+      "release": "Lever la conservation",
+      "releasing": "Levée en cours…",
+      "placed": "Conservation légale mise en place.",
+      "released": "Conservation légale levée.",
+      "reasonRequired": "Indiquez un motif de 3 à 500 caractères."
     }
   },
   "aboutPage": {
@@ -1906,6 +1935,19 @@
     "uploadedByCustomer": "Envoyé par le client",
     "uploadedByStaff": "Envoyé par l’équipe",
     "uploadedByStaffName": "Envoyé par {name}",
-    "allDocuments": "Tous vos documents"
+    "allDocuments": "Tous vos documents",
+    "retention": {
+      "held": "Sous conservation légale : ne sera pas supprimé tant que la mesure dure",
+      "active": "Conservé : l’envoi ou la demande de devis est toujours ouvert",
+      "retained": "Conservation : peut être supprimé après le {date}",
+      "eligible": "Durée de conservation terminée le {date}",
+      "notActive": "La suppression automatique n’est pas encore active : les durées de conservation attendent un avis juridique.",
+      "undecided": {
+        "cancelled_shipment": "Conservé : la durée de conservation des envois annulés n’est pas décidée",
+        "unlinked": "Conservé : la durée de conservation des documents sans envoi ni devis n’est pas décidée",
+        "missing_date": "Conservé : aucune date d’achèvement ou de clôture n’est enregistrée",
+        "policy_not_set": "Conservé : aucune durée de conservation n’est définie"
+      }
+    }
   }
 }

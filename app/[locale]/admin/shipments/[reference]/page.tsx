@@ -3,6 +3,10 @@ import { getFormatter, getTranslations, setRequestLocale } from "next-intl/serve
 import { Link } from "@/i18n/navigation";
 import { getDb } from "@/lib/db/client";
 import { pageStaff } from "@/lib/auth/page-user";
+import { isAdmin } from "@/lib/auth/types";
+import { retentionPolicy } from "@/config/retention";
+import { listLegalHolds } from "@/lib/services/legal-holds";
+import { LegalHoldsSection } from "@/components/admin/legal-holds-section";
 import { getShipmentForStaff } from "@/lib/services/shipments";
 import { AddEventForm, EventVisibilityToggle, NoteForm, UpdateShipmentForm } from "@/components/admin/admin-forms";
 import { DocumentUploadForm } from "@/components/app/document-upload-form";
@@ -43,6 +47,8 @@ export default async function AdminShipmentDetail({ params }: { params: Promise<
   const tsh2 = await getTranslations("admin.shipment");
   const emails = await listEmailsForShipment(getDb(), user, shipment.id);
   const documents = await listRecordDocumentsForStaff(getDb(), user, "shipment", shipment.id);
+  const tlh = await getTranslations("admin.legalHolds");
+  const holds = await listLegalHolds(getDb(), user, [shipment.id, shipment.quoteRequestId, ...documents.map((d) => d.id)]);
   const dateTime = (d: Date | string) => format.dateTime(new Date(d), { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Dublin" });
   const statusLabel = (s: ShipmentStatus | null) => (s ? tsh(s) : "—");
   const actorLabel = (actor: string | null) =>
@@ -215,6 +221,13 @@ export default async function AdminShipmentDetail({ params }: { params: Promise<
         ) : (
           <p className="mt-3 text-xs text-muted-foreground">{tpd("unavailable")}</p>
         )}
+        {!retentionPolicy.approved && <p className="mt-3 text-xs text-muted-foreground">{tdoc("retention.notActive")}</p>}
+      </section>
+      <section aria-labelledby="legal-holds" className="rounded-xl border bg-card p-5 md:p-6">
+        <h2 id="legal-holds" className="mb-4 text-lg font-semibold">
+          {tlh("title")}
+        </h2>
+        <LegalHoldsSection locale={locale} holds={holds} scope="shipment" targetId={shipment.id} isAdmin={isAdmin(user)} />
       </section>
       <section aria-labelledby="case" className="rounded-xl border bg-card p-5 md:p-6">
         <h2 id="case" className="mb-4 text-lg font-semibold">

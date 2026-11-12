@@ -671,7 +671,8 @@
         "case_messages": "Message or note",
         "contact_enquiries": "Contact enquiry",
         "customers": "Customer",
-        "profiles": "User role"
+        "profiles": "User role",
+        "legal_holds": "Legal hold"
       }
     },
     "calc": {
@@ -832,9 +833,37 @@
         },
         "jobNames": {
           "expire-quotes": "Expire quotations (daily)",
-          "process-emails": "Send queued emails (daily)"
+          "process-emails": "Send queued emails (daily)",
+          "retention": "Document retention check (daily)"
         }
       }
+    },
+    "legalHolds": {
+      "title": "Legal holds",
+      "intro": "A legal hold stops the scheduled deletion of every document of this record until an administrator releases it.",
+      "activeCount": "{count, plural, one {# active legal hold} other {# active legal holds}}",
+      "statusActive": "Active",
+      "statusReleased": "Released",
+      "scopes": {
+        "shipment": "Shipment",
+        "quote_request": "Quote request",
+        "document": "Document"
+      },
+      "placedBy": "Placed by {name} on {date}",
+      "releasedBy": "Released by {name} on {date}",
+      "anAdmin": "an administrator",
+      "none": "No legal holds.",
+      "adminOnly": "Only administrators can place or release legal holds.",
+      "reason": "Reason for the hold",
+      "reasonHint": "Required (3 to 500 characters). Recorded in the audit log with your name and the time.",
+      "place": "Place legal hold",
+      "placing": "Placing…",
+      "releaseReason": "Reason for releasing",
+      "release": "Release hold",
+      "releasing": "Releasing…",
+      "placed": "Legal hold placed.",
+      "released": "Legal hold released.",
+      "reasonRequired": "Give a reason of 3 to 500 characters."
     }
   },
   "aboutPage": {
@@ -1906,6 +1935,19 @@
     "uploadedByCustomer": "Uploaded by the customer",
     "uploadedByStaff": "Uploaded by staff",
     "uploadedByStaffName": "Uploaded by {name}",
-    "allDocuments": "All your documents"
+    "allDocuments": "All your documents",
+    "retention": {
+      "held": "On legal hold: will not be deleted while the hold lasts",
+      "active": "Kept: the shipment or quote request is still open",
+      "retained": "Retention: may be deleted after {date}",
+      "eligible": "Retention period ended on {date}",
+      "notActive": "Automatic deletion is not active yet: retention periods await legal review.",
+      "undecided": {
+        "cancelled_shipment": "Kept: retention for cancelled shipments is not decided",
+        "unlinked": "Kept: retention for documents without a shipment or quote is not decided",
+        "missing_date": "Kept: no completion or closure date is recorded",
+        "policy_not_set": "Kept: no retention period is set"
+      }
+    }
   }
 }

@@ -16,6 +16,7 @@ import { issueQuote, transitionQuoteRequest, type StaffActionResult } from "@/li
 import { addInternalNote, assignRequest, requestInformation, setContactStatus } from "@/lib/services/cases";
 import { addShipmentEvent, createShipmentForRequest, setShipmentEventVisibility, updateShipment } from "@/lib/services/shipments";
 import { setUserRole } from "@/lib/services/users";
+import { placeLegalHold, releaseLegalHold } from "@/lib/services/legal-holds";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const localeOf = (fd: FormData) => z.enum(routing.locales).catch("en").parse(fd.get("locale"));
@@ -226,4 +227,25 @@ export async function inviteUserAction(_prev: ActionState, fd: FormData): Promis
   }
   revalidatePath(`/${locale}/admin/users`);
   return { status: "ok", message: t("invited") };
+}
+
+/** Legal holds (retention): admins only. The database functions check the role again and audit every change. */
+export async function placeLegalHoldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { locale, user } = await context(fd, true);
+  if (!user) return denied(locale);
+  const t = await getTranslations({ locale, namespace: "admin.legalHolds" });
+  const result = await placeLegalHold(getDb(), user, { scope: fd.get("scope"), targetId: fd.get("targetId"), reason: fd.get("reason") });
+  revalidatePath(`/${locale}/admin`, "layout");
+  if (!result.ok && (result.code === "invalid" || result.code === "invalid_reason")) return { status: "error", message: t("reasonRequired") };
+  return toState(locale, result, t("placed"));
+}
+
+export async function releaseLegalHoldAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { locale, user } = await context(fd, true);
+  if (!user) return denied(locale);
+  const t = await getTranslations({ locale, namespace: "admin.legalHolds" });
+  const result = await releaseLegalHold(getDb(), user, { holdId: fd.get("holdId"), reason: fd.get("reason") });
+  revalidatePath(`/${locale}/admin`, "layout");
+  if (!result.ok && (result.code === "invalid" || result.code === "invalid_reason")) return { status: "error", message: t("reasonRequired") };
+  return toState(locale, result, t("released"));
 }

@@ -3,6 +3,9 @@ import { withSystem, withUser } from "@/lib/db/context";
 import { domainErrorCode } from "@/lib/db/errors";
 import type { Database } from "@/lib/db/types";
 import { assertStaff, isStaff, type AppUser } from "@/lib/auth/types";
+import { retentionPolicy } from "@/config/retention";
+import type { RetentionState } from "@/lib/domain/retention";
+import { retentionStatesFor } from "./retention";
 import { MAX_DOCUMENT_BYTES, type DocumentMimeType, type DocumentOwnerType } from "@/lib/domain/enums";
 
 /** Storage adapter (Supabase Storage in production, in-memory in tests). */
@@ -129,6 +132,8 @@ export interface RecordDocument {
   addedByYou?: boolean;
   /** Staff views: who uploaded it. */
   uploader?: { kind: "customer" | "staff"; name: string | null };
+  /** Staff views: where the document stands in the retention policy (config/retention.ts). */
+  retention?: RetentionState;
 }
 
 const recordDocumentSelect = { id: true, originalName: true, mime: true, sizeBytes: true, createdAt: true } as const;
@@ -173,10 +178,11 @@ export async function listRecordDocumentsForStaff(db: Database, user: AppUser, o
     : [[], []];
   const roleOf = new Map(profiles.map((p) => [p.id, p.role]));
   const nameOf = new Map(names.map((n) => [n.userId, n.name]));
+  const retention = await withUser(db, user.id, (tx) => retentionStatesFor(tx, docs.map((d) => d.id), retentionPolicy));
   return docs.map((d) => {
     const by = uploaders.get(d.id);
     const staffUpload = by ? roleOf.get(by) === "staff" || roleOf.get(by) === "admin" : false;
-    return { ...d, uploader: { kind: staffUpload ? "staff" : "customer", name: staffUpload && by ? (nameOf.get(by) ?? null) : null } };
+    return { ...d, uploader: { kind: staffUpload ? "staff" : "customer", name: staffUpload && by ? (nameOf.get(by) ?? null) : null }, retention: retention.get(d.id) };
   });
 }
 

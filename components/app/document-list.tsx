@@ -1,5 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { RecordDocument } from "@/lib/services/documents";
+import type { RetentionState } from "@/lib/domain/retention";
 
 const TYPE_LABEL: Record<string, string> = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG" };
 
@@ -11,6 +12,21 @@ const TYPE_LABEL: Record<string, string> = { "application/pdf": "PDF", "image/jp
 export async function DocumentList({ documents, audience }: { documents: RecordDocument[]; audience: "customer" | "staff" }) {
   const t = await getTranslations("documents");
   const format = await getFormatter();
+  const day = (d: Date) => format.dateTime(new Date(d), { dateStyle: "medium", timeZone: "Europe/Dublin" });
+  const retentionText = (state: RetentionState): string => {
+    switch (state.kind) {
+      case "held":
+        return t("retention.held");
+      case "active":
+        return t("retention.active");
+      case "retained":
+        return t("retention.retained", { date: day(state.deleteAfter) });
+      case "eligible":
+        return t("retention.eligible", { date: day(state.deleteAfter) });
+      case "undecided":
+        return t(`retention.undecided.${state.reason}`);
+    }
+  };
   if (!documents.length) return <p className="text-sm text-muted-foreground">{t("none")}</p>;
   return (
     <ul className="divide-y rounded-lg border bg-card">
@@ -26,6 +42,7 @@ export async function DocumentList({ documents, audience }: { documents: RecordD
                 <> · {doc.uploader.kind === "customer" ? t("uploadedByCustomer") : doc.uploader.name ? t("uploadedByStaffName", { name: doc.uploader.name }) : t("uploadedByStaff")}</>
               )}
             </p>
+            {audience === "staff" && doc.retention && <p className={`text-xs ${doc.retention.kind === "held" || doc.retention.kind === "eligible" ? "font-semibold text-warning" : "text-muted-foreground"}`}>{retentionText(doc.retention)}</p>}
           </div>
           <a href={`/api/documents/${doc.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
             {t("download")}

@@ -116,14 +116,18 @@ test.describe.serial("Stage 6 staff supporting pages", () => {
       await expect(health.getByText("1 run unfinished after 15 minutes")).toBeVisible();
       await expect(health.getByText("Send queued emails (daily)")).toBeVisible();
       await expect(health.getByText("Expire quotations (daily)")).toBeVisible();
+      await expect(health.getByText("Document retention check (daily)")).toBeVisible();
 
       await localQuery("update public.job_runs set finished_at = now(), ok = true where id = $1::bigint", [stuck[0].id]);
-      await localQuery("insert into public.job_runs (job, started_at, finished_at, ok) values ('expire-quotes', now() - interval '1 minute', now(), true), ('process-emails', now() - interval '1 minute', now(), true)");
+      await localQuery(
+        "insert into public.job_runs (job, started_at, finished_at, ok) values ('expire-quotes', now() - interval '1 minute', now(), true), ('process-emails', now() - interval '1 minute', now(), true), ('retention', now() - interval '1 minute', now(), true)",
+      );
       await page.reload();
       await expect(page.getByText("All scheduled jobs completed successfully in the last 36 hours.")).toBeVisible();
       await expect(page.locator("main").getByRole("alert")).toHaveCount(0); // the route announcer is role=alert too
       await page.goto("/fr/admin/notifications");
       await expect(page.getByText("Envoi des e-mails en attente (quotidien)")).toBeVisible();
+      await expect(page.getByText("Contrôle de conservation des documents (quotidien)")).toBeVisible();
     } finally {
       await localQuery("update public.job_runs set finished_at = coalesce(finished_at, now()), ok = coalesce(ok, true) where id = $1::bigint", [stuck[0].id]);
     }

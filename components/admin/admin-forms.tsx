@@ -25,6 +25,8 @@ import {
   toggleEventVisibilityAction,
   transitionAction,
   updateShipmentAction,
+  placeLegalHoldAction,
+  releaseLegalHoldAction,
 } from "@/app/[locale]/admin/actions";
 
 /** Staff-initiated transitions only (customers accept/decline; expiry is automatic). */
@@ -570,3 +572,49 @@ export function InviteForm({ locale }: { locale: string }) {
   );
 }
 
+/** Admin only: place a legal hold on a shipment or quote request (a reason is mandatory and audited). */
+export function PlaceLegalHoldForm({ locale, scope, targetId }: { locale: string; scope: "shipment" | "quote_request"; targetId: string }) {
+  const t = useTranslations("admin.legalHolds");
+  return (
+    <ActionForm action={placeLegalHoldAction} className="space-y-3">
+      {() => (
+        <>
+          <input type="hidden" name="locale" value={locale} />
+          <input type="hidden" name="scope" value={scope} />
+          <input type="hidden" name="targetId" value={targetId} />
+          <FormField id={`hold-reason-${targetId}`} label={t("reason")} hint={t("reasonHint")}>
+            {(p) => <Textarea {...p} name="reason" required minLength={3} maxLength={500} rows={2} />}
+          </FormField>
+          <SubmitButton pendingLabel={t("placing")}>{t("place")}</SubmitButton>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/**
+ * Admin only: release an active legal hold (a reason is mandatory and audited).
+ * Stays mounted once the hold is released (fields hidden), so the confirmation
+ * survives the page refresh that follows the release.
+ */
+export function ReleaseLegalHoldForm({ locale, holdId, released }: { locale: string; holdId: string; released: boolean }) {
+  const t = useTranslations("admin.legalHolds");
+  return (
+    <ActionForm action={releaseLegalHoldAction} className="mt-2 space-y-2">
+      {() =>
+        released ? null : (
+          <>
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="holdId" value={holdId} />
+            <FormField id={`release-reason-${holdId}`} label={t("releaseReason")}>
+              {(p) => <Textarea {...p} name="reason" required minLength={3} maxLength={500} rows={2} />}
+            </FormField>
+            <SubmitButton pendingLabel={t("releasing")} variant="outline">
+              {t("release")}
+            </SubmitButton>
+          </>
+        )
+      }
+    </ActionForm>
+  );
+}

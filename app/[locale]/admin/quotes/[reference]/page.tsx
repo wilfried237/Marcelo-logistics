@@ -3,6 +3,10 @@ import { getFormatter, getTranslations, setRequestLocale } from "next-intl/serve
 import { Link } from "@/i18n/navigation";
 import { getDb } from "@/lib/db/client";
 import { pageStaff } from "@/lib/auth/page-user";
+import { isAdmin } from "@/lib/auth/types";
+import { retentionPolicy } from "@/config/retention";
+import { listLegalHolds } from "@/lib/services/legal-holds";
+import { LegalHoldsSection } from "@/components/admin/legal-holds-section";
 import { formatMoney } from "@/lib/domain/money";
 import { getQuoteRequestForStaff } from "@/lib/services/quote-requests";
 import { CreateShipmentForm, QuoteCalculatorForm, NoteForm, RequestInfoForm, AssignForm, TransitionForm } from "@/components/admin/admin-forms";
@@ -50,6 +54,9 @@ export default async function AdminQuoteDetail({ params }: { params: Promise<{ l
   const tdoc = await getTranslations("documents");
   const tpd = await getTranslations("portal.documents");
   const documents = await listRecordDocumentsForStaff(getDb(), user, "quote_request", request.id);
+  const tlh = await getTranslations("admin.legalHolds");
+  // Holds on this request and its documents (a hold placed on the resulting shipment is listed on the shipment page).
+  const holds = await listLegalHolds(getDb(), user, [request.id, ...documents.map((d) => d.id)]);
 
   return (
     <div className="space-y-6">
@@ -180,6 +187,10 @@ export default async function AdminQuoteDetail({ params }: { params: Promise<{ l
             ) : (
               <p className="mt-3 text-xs text-muted-foreground">{tpd("unavailable")}</p>
             )}
+            {!retentionPolicy.approved && <p className="mt-3 text-xs text-muted-foreground">{tdoc("retention.notActive")}</p>}
+          </Section>
+          <Section id="legal-holds" title={tlh("title")}>
+            <LegalHoldsSection locale={locale} holds={holds} scope="quote_request" targetId={request.id} isAdmin={isAdmin(user)} />
           </Section>
           <Section id="workflow" title={t("workflow")}>
             <TransitionForm locale={locale} requestId={request.id} status={request.status} />
