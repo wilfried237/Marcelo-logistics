@@ -14,7 +14,8 @@ PostgreSQL on Supabase (EU region, owner decision R-01), accessed with **Prisma 
 | `quotes` | Staff-entered quotes: `amount_minor` (bigint), `currency` (`EUR`, `XAF`), validity, inclusions/exclusions | Frozen once `sent_at` is set |
 | `shipments` | `ML` + 10 base32 reference; owner and service derived from the accepted quote | ETA shown to customers only if `eta_visible` |
 | `shipment_events` | Milestone code, location, time, EN/FR notes, `public` flag | Non-public events are internal working notes |
-| `documents` | Metadata for private files in the `customer-documents` bucket | `retention_until` stays NULL until a policy is approved (L-03) |
+| `documents` | Metadata for private files in the `customer-documents` bucket | `retention_until` stays NULL and is not writable by API roles; retention is computed from the shipment's `completed_at` or the request's `closed_at` ([DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md)) |
+| `legal_holds` | Append-only holds on a shipment, quote request or document; suspend retention deletion | Placed and released only by admins through `admin_place_legal_hold()` / `admin_release_legal_hold()`, audited; staff read |
 | `audit_log` | Append-only change history | Written only by triggers/definer functions |
 | `rate_limits` | Fixed-window counters | **Why:** serverless instances do not share memory; keys are hashed |
 | `email_deliveries` | Transactional email log | **Why:** report "sent" only when the provider accepted, and make retries idempotent |
@@ -88,7 +89,7 @@ Helper functions (`app_current_role`, `app_is_staff`, `app_is_admin`, `app_owns_
 | `GET /api/cron/expire-quotes` | Runs `app_expire_quotes()`: moves `QUOTED` requests whose sent quote has passed `valid_until` to `EXPIRED`, audited. Idempotent and safe to overlap (row locks; tested with concurrent runs) | `Authorization: Bearer $CRON_SECRET` (≥ 32 chars, timing-safe). Without the secret: `503 CRON_DISABLED` |
 | `GET /api/cron/retention` | Dry run by default: reports counts that **would** be deleted. Deletes only with `?mode=execute` **and** an approved policy in `config/retention.ts` **and** `RETENTION_EXECUTION_ENABLED=true` | Same |
 
-The retention policy has **no periods** (`approved: false`, all periods `null`) until the owner decides (L-03); the job refuses to delete anything until then. Logs contain counts only, never personal data. `vercel.json` schedules only the expiry job (daily, the Vercel Hobby limit); Vercel runs crons on production deployments only.
+The retention policy carries the approved periods (7 years after a shipment's completion, 12 months after a quote request's closure) but stays `approved: false` until legal review (L-03); the job refuses to delete anything until then. The dry-run report lists document ids and references, never file names; logs contain counts only. On branch `feat/document-retention`, `vercel.json` also schedules the retention dry run daily (04:15 UTC) and job health monitors it; see [DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md). Vercel runs crons on production deployments only.
 
 ## Migration procedure
 

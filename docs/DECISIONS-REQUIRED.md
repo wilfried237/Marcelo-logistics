@@ -273,6 +273,19 @@ Technical decisions (stack, database, auth, hosting, email provider, testing) ar
 - **If delayed:** **nothing is deleted automatically** (`retention_until` stays empty); document uploads stay disabled.
 - **Development can continue:** yes.
 - **Stage 6 note (2026-11-13):** uploads now work end to end (4 MB limit, staff and customer views, staff upload, staff alert), tested locally only. They stay **switched off in production** until this decision is answered and enabling them is approved separately. Deleting documents (by customers, staff or the retention job) is not implemented and also waits for this answer.
+- **Business preferences approved (2026-11-13), subject to professional legal review before production activation:**
+  - documents of a delivered shipment are kept for **7 years after completion** (`shipments.completed_at`, set by the database);
+  - documents of a quote request that never became a shipment are kept for **12 months after it was closed**. Closed means EXPIRED, DECLINED or CANCELLED; the date is `quote_requests.closed_at`, set by the database;
+  - re-uploading never resets the clock;
+  - documents of active shipments are never eligible;
+  - legal holds suspend deletion until released. Only admins place and release holds; every placement and release is audited with the admin, the time and the reason. Staff can view holds.
+- **Implemented on `feat/document-retention`, not deployed or activated:** see [DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md). The policy stays `approved: false`, the scheduled job is a dry run, and `RETENTION_EXECUTION_ENABLED` stays unset in production.
+- **Still unresolved (no period has been invented; these documents are never deleted):**
+  - cancelled shipments;
+  - documents not associated with a shipment or quote request;
+  - customer requests for earlier deletion;
+  - legal and customs exceptions;
+  - retention of quote requests, shipment records and audit logs themselves (only documents are covered).
 - **Answer:**
 
 ### L-04 ★ Cookie policy

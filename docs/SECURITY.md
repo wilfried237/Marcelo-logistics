@@ -45,7 +45,7 @@ This is an engineering review, **not** a legal compliance assessment. GDPR oblig
 | G-5 | Preview deployments could be public | Open: enable Vercel Deployment Protection (DEPLOYMENT.md) |
 | G-6 | `X-Forwarded-For` trusted for the rate-limit client key | Low on Vercel (set by the platform). Revisit if hosting changes |
 | G-7 | Quote expiry needed a schedule | **Closed in code**: protected cron endpoint + `vercel.json`. Needs `CRON_SECRET` on the deployment |
-| G-8 | No retention workflow | **Infrastructure in place** (dry run by default); no periods until L-03 is decided |
+| G-8 | No retention workflow | **Implemented, not activated** (branch `feat/document-retention`): approved periods pending legal review, daily dry run, three locks before deletion, admin-only audited legal holds, deletion serialised with holds by an advisory lock. See [DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md) |
 | G-9 | This machine sets `NODE_TLS_REJECT_UNAUTHORIZED=0` | Open, owner action. Source found: the VS Code process environment (not the Windows registry or VS Code settings). Restart VS Code from a clean environment and check for the variable in shell profiles/launchers. No TLS override is committed in the repository |
 
 ## Backend MVP controls (2026-11-04)
