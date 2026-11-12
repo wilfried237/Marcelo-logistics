@@ -1,24 +1,34 @@
 /**
- * DATA RETENTION POLICY (owner decision L-03).
+ * DOCUMENT RETENTION POLICY (owner decision L-03).
  *
- * No retention periods are invented here. While `approved` is false, retention
- * jobs only ever run in dry-run mode: they report what WOULD be eligible and
- * delete nothing. Periods are in days; null means "no automatic deletion".
+ * Business preferences approved on 2026-11-13, still subject to professional
+ * legal review before production activation:
+ * - documents of a DELIVERED shipment: kept for 7 years after the shipment's
+ *   completion (shipments.completed_at, set by the database);
+ * - documents of a quote request that never became a shipment: kept for 12
+ *   months after it was closed (EXPIRED, DECLINED or CANCELLED; closed_at, set by
+ *   the database).
+ * The clock never depends on when a file was uploaded, so re-uploading never resets it.
  *
- * Once the owner (and, where needed, a solicitor) approves periods:
- * 1. fill in the periods and set approved: true;
- * 2. set RETENTION_EXECUTION_ENABLED=true in the target environment.
+ * Deliberately NOT given a period (open decisions; such documents are never deleted):
+ * cancelled shipments, documents not linked to a shipment or quote request,
+ * customer requests for earlier deletion, legal and customs exceptions.
+ *
+ * While `approved` is false the retention job only ever reports (dry run). Deletion
+ * also needs RETENTION_EXECUTION_ENABLED=true in the environment and an explicit
+ * `?mode=execute` call. Legal holds always win.
  */
 export interface RetentionPolicy {
+  /** True only after legal sign-off: allows deletion (with the other two locks). */
   approved: boolean;
-  /** Private documents: delete this many days after upload (per-document `retention_until` always wins). */
-  documentsAfterDays: number | null;
-  /** Quote requests that never became shipments (DECLINED / EXPIRED / CANCELLED): report after this many days. */
-  closedQuoteRequestsAfterDays: number | null;
+  /** Years after shipments.completed_at for documents of a delivered shipment. */
+  deliveredShipmentYears: number | null;
+  /** Months after quote_requests.closed_at for documents of a closed request that never became a shipment. */
+  closedQuoteRequestMonths: number | null;
 }
 
 export const retentionPolicy: RetentionPolicy = {
-  approved: false, // {{NEEDS_OWNER}} L-03
-  documentsAfterDays: null,
-  closedQuoteRequestsAfterDays: null,
+  approved: false, // {{NEEDS_OWNER}} L-03: legal review of the periods below
+  deliveredShipmentYears: 7,
+  closedQuoteRequestMonths: 12,
 };

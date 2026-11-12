@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asSystem, asUser, createTestDb, createUser, type TestDb } from "../db/harness";
+import { asUser, createTestDb, createUser, type TestDb } from "../db/harness";
 import { insertRequest, quoteRequest } from "../db/fixtures";
 import { checkCronAuth, expireQuotes } from "@/lib/services/jobs";
-import { runRetention } from "@/lib/services/retention";
-import type { DocumentStorage } from "@/lib/services/documents";
-import type { RetentionPolicy } from "@/config/retention";
 
 let t: TestDb;
 let staff: { id: string };
@@ -68,85 +65,13 @@ describe("quote expiry", () => {
       "select actor, after from public.audit_log where entity = 'quote_requests' and entity_id = $1 and action = 'quote_requests.status_changed' order by id desc limit 1",
       [due],
     );
-    expect(audit.rows[0]).toEqual({ actor: null, after: { status: "EXPIRED" } });
+    expect(audit.rows[0]).toMatchObject({ actor: null, after: { status: "EXPIRED" } });
+    // Since the retention migration the closure time is recorded with the status (quote_requests.closed_at).
+    expect(Object.keys(audit.rows[0].after as object).sort()).toEqual(["closed_at", "status"]);
   });
 });
 
-class FakeStorage implements DocumentStorage {
-  removed: string[] = [];
-  failing = new Set<string>();
-  async upload() {}
-  async signedUrl() {
-    return "";
-  }
-  async remove(key: string) {
-    if (this.failing.has(key)) throw new Error("storage unavailable");
-    this.removed.push(key);
-  }
-}
-
-describe("retention", () => {
-  const unapproved: RetentionPolicy = { approved: false, documentsAfterDays: null, closedQuoteRequestsAfterDays: null };
-  const approved: RetentionPolicy = { approved: true, documentsAfterDays: null, closedQuoteRequestsAfterDays: 30 };
-  let expiredDoc = "";
-  let futureDoc = "";
-  let undatedDoc = "";
-
-  beforeAll(async () => {
-    const owner = await insertRequest(t.client, customer.customerId, ref());
-    const add = async (key: string, retention: string | null) => {
-      const [row] = await asSystem<{ id: string }>(
-        t.client,
-        "insert into public.documents (owner_type, owner_id, customer_id, storage_key, original_name, mime, size_bytes, uploaded_by) values ('quote_request', $1, $2, $3, 'f.pdf', 'application/pdf', 10, $4) returning id",
-        [owner, customer.customerId, key, customer.id],
-      );
-      if (retention) await t.client.query(`update public.documents set retention_until = ${retention} where id = $1`, [row.id]);
-      return row.id;
-    };
-    expiredDoc = await add("ret/expired.pdf", "now() - interval '1 day'");
-    futureDoc = await add("ret/future.pdf", "now() + interval '30 days'");
-    undatedDoc = await add("ret/undated.pdf", null);
-  });
-
-  const exists = async (id: string) => (await t.client.query("select 1 from public.documents where id = $1", [id])).rows.length === 1;
-
-  it("dry-run reports eligible records and deletes nothing; missing dates are never eligible", async () => {
-    const storage = new FakeStorage();
-    const report = await runRetention(t.db, storage, { policy: unapproved, execute: false, executionEnabled: false });
-    expect(report).toMatchObject({ mode: "dry-run", documentsEligible: 1, documentsDeleted: 0 });
-    expect(storage.removed).toEqual([]);
-    expect(await exists(expiredDoc)).toBe(true);
-  });
-
-  it("refuses to delete while the policy is unapproved or execution is disabled", async () => {
-    const storage = new FakeStorage();
-    expect(await runRetention(t.db, storage, { policy: unapproved, execute: true, executionEnabled: true })).toEqual({ refused: true, reason: "policy_not_approved" });
-    expect(await runRetention(t.db, storage, { policy: approved, execute: true, executionEnabled: false })).toEqual({ refused: true, reason: "execution_disabled" });
-    expect(storage.removed).toEqual([]);
-  });
-
-  it("keeps metadata when the file cannot be removed", async () => {
-    const storage = new FakeStorage();
-    storage.failing.add("ret/expired.pdf");
-    const report = await runRetention(t.db, storage, { policy: approved, execute: true, executionEnabled: true });
-    expect(report).toMatchObject({ documentsFailed: 1, documentsDeleted: 0 });
-    expect(await exists(expiredDoc)).toBe(true);
-  });
-
-  it("deletes only eligible documents, audits the deletion and is idempotent", async () => {
-    const storage = new FakeStorage();
-    const report = await runRetention(t.db, storage, { policy: approved, execute: true, executionEnabled: true });
-    expect(report).toMatchObject({ mode: "execute", documentsEligible: 1, documentsDeleted: 1, documentsFailed: 0 });
-    expect(storage.removed).toEqual(["ret/expired.pdf"]);
-    expect(await exists(expiredDoc)).toBe(false);
-    expect(await exists(futureDoc)).toBe(true);
-    expect(await exists(undatedDoc)).toBe(true);
-    const audit = await t.client.query("select 1 from public.audit_log where entity = 'documents' and entity_id = $1 and action = 'documents.delete'", [expiredDoc]);
-    expect(audit.rows).toHaveLength(1);
-    const again = await runRetention(t.db, new FakeStorage(), { policy: approved, execute: true, executionEnabled: true });
-    expect(again).toMatchObject({ documentsEligible: 0, documentsDeleted: 0 });
-  });
-});
+// Document retention: tests/integration/retention.test.ts (Stage 6 retention).
 
 describe("authentication attempt limits", () => {
   it("limit attempts per email, cap reset emails, and fail closed", async () => {

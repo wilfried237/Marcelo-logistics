@@ -11,7 +11,7 @@
  */
 
 /** The jobs Vercel runs on a schedule (vercel.json "crons"; a test keeps the two in step). */
-export const SCHEDULED_JOBS = ["expire-quotes", "process-emails"] as const;
+export const SCHEDULED_JOBS = ["expire-quotes", "process-emails", "retention"] as const;
 export type ScheduledJob = (typeof SCHEDULED_JOBS)[number];
 
 export const STUCK_AFTER_MINUTES = 15;
