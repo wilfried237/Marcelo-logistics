@@ -92,13 +92,14 @@ beforeAll(async () => {
   }
   before = await snapshot();
 
-  for (const m of all.slice(4)) await client.exec(m.sql);
+  // This rehearsal covers the backend MVP upgrade only (migrations 5 and 6); later migrations have their own tests.
+  for (const m of all.slice(4, 6)) await client.exec(m.sql);
 });
 afterAll(async () => client?.close());
 
 describe("upgrade rehearsal: production schema + data → backend MVP", () => {
   it("applies only the new migrations on top of production's four", () => {
-    expect(migrationFiles().slice(4).map((m) => m.name)).toEqual(["20261104000000_backend_mvp", "20261104000100_outbox_legacy_rows"]);
+    expect(migrationFiles().slice(4, 6).map((m) => m.name)).toEqual(["20261104000000_backend_mvp", "20261104000100_outbox_legacy_rows"]);
   });
 
   it("keeps every existing customer, staff, request, quote, shipment, event, document and audit row unchanged", async () => {
@@ -151,7 +152,7 @@ describe("upgrade rehearsal: production schema + data → backend MVP", () => {
 
   it("is safe to apply again (a partially applied deployment can be completed)", async () => {
     const before2 = (await client.query("select count(*)::int n from public.email_deliveries")).rows;
-    for (const m of migrationFiles().slice(4)) await client.exec(m.sql);
+    for (const m of migrationFiles().slice(4, 6)) await client.exec(m.sql);
     expect((await client.query("select count(*)::int n from public.email_deliveries")).rows).toEqual(before2);
   });
 

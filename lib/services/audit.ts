@@ -24,6 +24,7 @@ export const AUDIT_ENTITIES = [
   "contact_enquiries",
   "customers",
   "profiles",
+  "legal_holds",
 ] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
