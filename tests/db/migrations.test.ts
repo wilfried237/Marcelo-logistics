@@ -13,7 +13,7 @@ afterAll(async () => t?.close());
 
 const APP_TABLES = [
   "profiles", "customers", "quote_requests", "quotes", "quote_line_items", "shipments", "shipment_events", "documents",
-  "audit_log", "rate_limits", "email_deliveries", "case_messages", "contact_enquiries", "job_runs", "legal_holds",
+  "audit_log", "rate_limits", "email_deliveries", "case_messages", "contact_enquiries", "job_runs", "legal_holds", "retention_reports",
 ];
 
 describe("migrations (PGlite)", () => {

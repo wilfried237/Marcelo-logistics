@@ -134,6 +134,16 @@ enum LegalHoldScope {
   @@schema("public")
 }
 
+/// A document on its way to deletion (retention): pending = marked, file not yet moved;
+/// quarantined = file moved to the private quarantine path until purge_after.
+enum DocumentDeletionState {
+  pending
+  quarantined
+
+  @@map("document_deletion_state")
+  @@schema("public")
+}
+
 enum EmailStatus {
   PENDING
   SENT
@@ -311,12 +321,20 @@ model Document {
   /// NULL = keep until a retention policy is approved (owner decision L-03).
   retentionUntil DateTime?         @map("retention_until") @db.Timestamptz(6)
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Retention deletion in progress (see docs/DOCUMENT-RETENTION.md). NULL = an ordinary document.
+  deletionState   DocumentDeletionState? @map("deletion_state")
+  deletionStateAt DateTime?              @map("deletion_state_at") @db.Timestamptz(6)
+  /// Always quarantine/<id> while a deletion is in progress.
+  quarantineKey   String?                @map("quarantine_key")
+  /// When the quarantined file may be removed for good (if still eligible and not held).
+  purgeAfter      DateTime?              @map("purge_after") @db.Timestamptz(6)
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "documents_customer_id_customers_id_fk")
   uploader AuthUser @relation("DocumentUploader", fields: [uploadedBy], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "documents_uploaded_by_users_id_fk")
 
   @@index([ownerType, ownerId], map: "documents_owner_idx")
   @@index([customerId], map: "documents_customer_idx")
+  @@index([deletionState], map: "documents_deletion_state_idx")
   @@map("documents")
   @@schema("public")
 }
@@ -474,6 +492,23 @@ model JobRun {
 
   @@index([job, startedAt(sort: Desc)], map: "job_runs_job_started_idx")
   @@map("job_runs")
+  @@schema("public")
+}
+
+/// One row per retention run (dry run or execution): document ids, references, rule and outcome; never file names.
+/// Staff read only (RLS); written and pruned by the server; rows are never updated.
+model RetentionReport {
+  id         BigInt   @id @default(autoincrement())
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  mode       String
+  outcome    String
+  refusal    String?
+  counts     Json     @default("{}") @db.JsonB
+  items      Json     @default("[]") @db.JsonB
+  itemsTotal Int      @default(0) @map("items_total")
+
+  @@index([createdAt(sort: Desc)], map: "retention_reports_created_idx")
+  @@map("retention_reports")
   @@schema("public")
 }
 
