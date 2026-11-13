@@ -520,7 +520,8 @@
       "users": "Users and roles",
       "audit": "Audit log",
       "enquiries": "Enquiries",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "retention": "Retention"
     },
     "title": "Staff area",
     "dashboardIntro": "Work queue for quote requests and shipments.",
@@ -863,7 +864,103 @@
       "releasing": "Releasing…",
       "placed": "Legal hold placed.",
       "released": "Legal hold released.",
-      "reasonRequired": "Give a reason of 3 to 500 characters."
+      "reasonRequired": "Give a reason of 3 to 500 characters.",
+      "appliesTo": {
+        "thisRequest": "Applies to this quote request and all its documents",
+        "thisShipment": "Applies to this shipment and all its documents",
+        "relatedShipment": "Applies to shipment {reference}, created from this request: it also covers these documents",
+        "relatedRequest": "Applies to quote request {reference}, which this shipment came from: it also covers these documents",
+        "document": "Applies to one document of this record"
+      }
+    },
+    "retention": {
+      "intro": "Every retention run is recorded here. When deletion is active, a document's file is first moved to a private quarantine and kept for {days} days, restorable, before it is removed for good.",
+      "notActive": "Automatic deletion is not active: retention periods await legal review, so runs are dry runs that only report.",
+      "reports": "Run reports",
+      "reportsIntro": "Document ids and record references only, never file names. Reports are kept for {days} days.",
+      "noReports": "No retention run has been recorded yet.",
+      "modes": {
+        "dry-run": "Dry run",
+        "execute": "Execution"
+      },
+      "outcomes": {
+        "ok": "Completed",
+        "partial_failure": "Completed with failures",
+        "refused": "Refused",
+        "failed": "Failed"
+      },
+      "refusals": {
+        "policy_not_approved": "Execution refused: the retention policy is not approved.",
+        "execution_disabled": "Execution refused: execution is not enabled in this environment."
+      },
+      "summary": "{eligible} eligible · {due} due for removal · {quarantined} quarantined · {purged} removed · {restored} restored · {failed} failed · {held} on legal hold · {undecided} not decided",
+      "showDocuments": "{count, plural, one {Show # document} other {Show # documents}}",
+      "documentsOf": "Documents in the run of {date}",
+      "columns": {
+        "document": "Document id",
+        "record": "Record",
+        "rule": "Rule",
+        "deleteAfter": "Retention ends",
+        "action": "Action",
+        "outcome": "Outcome"
+      },
+      "basis": {
+        "delivered_shipment": "7 years after delivery",
+        "closed_quote_request": "12 months after closure"
+      },
+      "actions": {
+        "quarantine": "Move to quarantine",
+        "purge": "Remove for good",
+        "restore": "Restore"
+      },
+      "itemOutcomes": {
+        "planned": "Would be done (dry run)",
+        "quarantined": "Quarantined",
+        "purged": "Removed",
+        "restored": "Restored",
+        "skipped": "Skipped",
+        "failed": "Failed",
+        "deferred": "Deferred to the next run"
+      },
+      "stages": {
+        "mark": "marking",
+        "check": "storage check",
+        "move": "move to quarantine",
+        "record": "saving the state",
+        "remove": "removal",
+        "restore": "restore"
+      },
+      "truncated": "{shown} of {total} documents shown.",
+      "reconcile": {
+        "title": "Storage check",
+        "intro": "Compares document records with the stored files. Read-only: it never moves, restores or deletes anything. Procedures for each finding are in the retention runbook.",
+        "run": "Check storage now",
+        "notConfigured": "Storage is not configured in this environment.",
+        "failed": "The storage check could not be completed. Nothing was changed.",
+        "checked": "Checked {date}: {documents} records, {objects} stored files.",
+        "allClear": "No problems found.",
+        "findings": {
+          "heldMissingFiles": "{count, plural, one {# document on legal hold has no file} other {# documents on legal hold have no file}}",
+          "missingFiles": "{count, plural, one {# record has no file} other {# records have no file}}",
+          "misplaced": "{count, plural, one {# file is in the wrong place} other {# files are in the wrong place}}",
+          "stuckPending": "{count, plural, one {# deletion is stuck before quarantine} other {# deletions are stuck before quarantine}}",
+          "heldInDeletion": "{count, plural, one {# document being deleted is now on legal hold} other {# documents being deleted are now on legal hold}}",
+          "overdueQuarantine": "{count, plural, one {# quarantined document is past its removal date} other {# quarantined documents are past their removal date}}",
+          "orphanFiles": "{count, plural, one {# stored file has no record} other {# stored files have no record}}"
+        },
+        "states": {
+          "active": "Ordinary",
+          "pending": "Deletion pending",
+          "quarantined": "In quarantine"
+        },
+        "held": "On legal hold",
+        "orphanHint": "Server-generated storage paths, not file names. They are never deleted automatically.",
+        "areas": {
+          "documents": "document area",
+          "quarantine": "quarantine",
+          "other": "other"
+        }
+      }
     }
   },
   "aboutPage": {
@@ -1948,6 +2045,17 @@
         "missing_date": "Kept: no completion or closure date is recorded",
         "policy_not_set": "Kept: no retention period is set"
       }
+    },
+    "deletion": {
+      "pending": "Deletion in progress: being moved to quarantine",
+      "quarantined": "In quarantine: removed for good after {date} unless restored or held",
+      "noDownload": "Not available during deletion",
+      "restore": "Restore document",
+      "restoreConfirm": "Yes, restore it",
+      "restoreHint": "The file is moved back and the document becomes an ordinary document again. If it is still eligible and not on legal hold, the next execution run will start its deletion again.",
+      "restored": "Document restored.",
+      "restoreNotNeeded": "This document is no longer being deleted.",
+      "restoreFailed": "The document could not be restored. Run the storage check on the Retention page."
     }
   }
 }

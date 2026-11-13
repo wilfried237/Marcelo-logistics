@@ -27,6 +27,7 @@ import {
   updateShipmentAction,
   placeLegalHoldAction,
   releaseLegalHoldAction,
+  restoreDocumentAction,
 } from "@/app/[locale]/admin/actions";
 
 /** Staff-initiated transitions only (customers accept/decline; expiry is automatic). */
@@ -612,6 +613,29 @@ export function ReleaseLegalHoldForm({ locale, holdId, released }: { locale: str
             <SubmitButton pendingLabel={t("releasing")} variant="outline">
               {t("release")}
             </SubmitButton>
+          </>
+        )
+      }
+    </ActionForm>
+  );
+}
+
+/**
+ * Admin only: restore a document whose retention deletion is in progress (its file is
+ * moved back from quarantine). Two-step confirmation. Rendered for every document of an
+ * admin's view and keyed by document, so the confirmation stays visible after the
+ * restored document returns to normal; the button only appears while a deletion is in progress.
+ */
+export function RestoreDocumentForm({ locale, documentId, inDeletion }: { locale: string; documentId: string; inDeletion: boolean }) {
+  const t = useTranslations("documents.deletion");
+  return (
+    <ActionForm action={restoreDocumentAction} className="mt-2 space-y-2">
+      {(state) =>
+        state.status === "ok" || !inDeletion ? null : (
+          <>
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="documentId" value={documentId} />
+            <ConfirmSubmit label={t("restore")} confirmLabel={t("restoreConfirm")} description={t("restoreHint")} variant="outline" />
           </>
         )
       }

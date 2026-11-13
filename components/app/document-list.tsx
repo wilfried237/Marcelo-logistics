@@ -1,15 +1,18 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { RecordDocument } from "@/lib/services/documents";
 import type { RetentionState } from "@/lib/domain/retention";
+import { RestoreDocumentForm } from "@/components/admin/admin-forms";
 
 const TYPE_LABEL: Record<string, string> = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG" };
 
 /**
  * Documents of one quote request or shipment. Files are only ever reached
  * through /api/documents/[id], which re-checks access and hands out a
- * 60-second signed URL; nothing here links to storage directly.
+ * 60-second signed URL; nothing here links to storage directly. A document whose
+ * retention deletion is in progress has no download link (the route refuses it);
+ * staff see its state, and admins (`restoreLocale`) can restore it.
  */
-export async function DocumentList({ documents, audience }: { documents: RecordDocument[]; audience: "customer" | "staff" }) {
+export async function DocumentList({ documents, audience, restoreLocale }: { documents: RecordDocument[]; audience: "customer" | "staff"; restoreLocale?: string }) {
   const t = await getTranslations("documents");
   const format = await getFormatter();
   const day = (d: Date) => format.dateTime(new Date(d), { dateStyle: "medium", timeZone: "Europe/Dublin" });
@@ -42,12 +45,22 @@ export async function DocumentList({ documents, audience }: { documents: RecordD
                 <> · {doc.uploader.kind === "customer" ? t("uploadedByCustomer") : doc.uploader.name ? t("uploadedByStaffName", { name: doc.uploader.name }) : t("uploadedByStaff")}</>
               )}
             </p>
+            {audience === "staff" && doc.deletion && (
+              <p className="text-xs font-semibold text-warning">
+                {doc.deletion.state === "pending" ? t("deletion.pending") : t("deletion.quarantined", { date: doc.deletion.purgeAfter ? day(doc.deletion.purgeAfter) : "—" })}
+              </p>
+            )}
             {audience === "staff" && doc.retention && <p className={`text-xs ${doc.retention.kind === "held" || doc.retention.kind === "eligible" ? "font-semibold text-warning" : "text-muted-foreground"}`}>{retentionText(doc.retention)}</p>}
           </div>
-          <a href={`/api/documents/${doc.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-            {t("download")}
-            <span className="sr-only">: {doc.originalName}</span>
-          </a>
+          {doc.deletion ? (
+            <span className="text-xs text-muted-foreground">{t("deletion.noDownload")}</span>
+          ) : (
+            <a href={`/api/documents/${doc.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              {t("download")}
+              <span className="sr-only">: {doc.originalName}</span>
+            </a>
+          )}
+          {audience === "staff" && restoreLocale && <RestoreDocumentForm key={doc.id} locale={restoreLocale} documentId={doc.id} inDeletion={!!doc.deletion} />}
         </li>
       ))}
     </ul>

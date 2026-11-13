@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db/client";
 import { pageStaff } from "@/lib/auth/page-user";
 import { isAdmin } from "@/lib/auth/types";
 import { retentionPolicy } from "@/config/retention";
-import { listLegalHolds } from "@/lib/services/legal-holds";
+import { listLegalHoldsForRecord } from "@/lib/services/legal-holds";
 import { LegalHoldsSection } from "@/components/admin/legal-holds-section";
 import { formatMoney } from "@/lib/domain/money";
 import { getQuoteRequestForStaff } from "@/lib/services/quote-requests";
@@ -55,8 +55,8 @@ export default async function AdminQuoteDetail({ params }: { params: Promise<{ l
   const tpd = await getTranslations("portal.documents");
   const documents = await listRecordDocumentsForStaff(getDb(), user, "quote_request", request.id);
   const tlh = await getTranslations("admin.legalHolds");
-  // Holds on this request and its documents (a hold placed on the resulting shipment is listed on the shipment page).
-  const holds = await listLegalHolds(getDb(), user, [request.id, ...documents.map((d) => d.id)]);
+  // Holds on this request, its documents and the shipment created from it (which also covers these documents).
+  const holds = await listLegalHoldsForRecord(getDb(), user, { scope: "quote_request", id: request.id, documentIds: documents.map((d) => d.id) });
 
   return (
     <div className="space-y-6">
@@ -181,7 +181,7 @@ export default async function AdminQuoteDetail({ params }: { params: Promise<{ l
             </dl>
           </Section>
           <Section id="documents" title={tdoc("title")}>
-            <DocumentList documents={documents} audience="staff" />
+            <DocumentList documents={documents} audience="staff" restoreLocale={isAdmin(user) ? locale : undefined} />
             {documentUploadsAvailable() ? (
               <DocumentUploadForm owner={{ type: "quote_request", id: request.id }} className="mt-4 space-y-3" />
             ) : (

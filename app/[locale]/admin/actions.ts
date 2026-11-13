@@ -17,6 +17,8 @@ import { addInternalNote, assignRequest, requestInformation, setContactStatus } 
 import { addShipmentEvent, createShipmentForRequest, setShipmentEventVisibility, updateShipment } from "@/lib/services/shipments";
 import { setUserRole } from "@/lib/services/users";
 import { placeLegalHold, releaseLegalHold } from "@/lib/services/legal-holds";
+import { restoreDocumentForAdmin } from "@/lib/services/retention";
+import { supabaseDocumentStorage } from "@/lib/storage/supabase-storage";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const localeOf = (fd: FormData) => z.enum(routing.locales).catch("en").parse(fd.get("locale"));
@@ -248,4 +250,14 @@ export async function releaseLegalHoldAction(_prev: ActionState, fd: FormData): 
   revalidatePath(`/${locale}/admin`, "layout");
   if (!result.ok && (result.code === "invalid" || result.code === "invalid_reason")) return { status: "error", message: t("reasonRequired") };
   return toState(locale, result, t("released"));
+}
+
+/** Admins only: brings a document whose retention deletion is in progress back to an ordinary document (audited). */
+export async function restoreDocumentAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const { locale, user } = await context(fd, true);
+  if (!user) return denied(locale);
+  const t = await getTranslations({ locale, namespace: "documents.deletion" });
+  const result = await restoreDocumentForAdmin(getDb(), supabaseDocumentStorage(), user, String(fd.get("documentId") ?? ""));
+  revalidatePath(`/${locale}/admin`, "layout");
+  return result.ok ? { status: "ok", message: t("restored") } : { status: "error", message: t(result.code === "not_found" ? "restoreNotNeeded" : "restoreFailed") };
 }

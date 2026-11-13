@@ -520,7 +520,8 @@
       "users": "Utilisateurs et rôles",
       "audit": "Journal d’audit",
       "enquiries": "Demandes de contact",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "retention": "Conservation"
     },
     "title": "Espace du personnel",
     "dashboardIntro": "File de travail des demandes de devis et des envois.",
@@ -863,7 +864,103 @@
       "releasing": "Levée en cours…",
       "placed": "Conservation légale mise en place.",
       "released": "Conservation légale levée.",
-      "reasonRequired": "Indiquez un motif de 3 à 500 caractères."
+      "reasonRequired": "Indiquez un motif de 3 à 500 caractères.",
+      "appliesTo": {
+        "thisRequest": "S’applique à cette demande de devis et à tous ses documents",
+        "thisShipment": "S’applique à cet envoi et à tous ses documents",
+        "relatedShipment": "S’applique à l’envoi {reference}, créé à partir de cette demande : couvre aussi ces documents",
+        "relatedRequest": "S’applique à la demande de devis {reference}, dont provient cet envoi : couvre aussi ces documents",
+        "document": "S’applique à un document de ce dossier"
+      }
+    },
+    "retention": {
+      "intro": "Chaque exécution du contrôle de conservation est enregistrée ici. Lorsque la suppression est active, le fichier d’un document est d’abord placé dans une quarantaine privée et conservé {days} jours, restaurable, avant d’être supprimé définitivement.",
+      "notActive": "La suppression automatique n’est pas active : les durées de conservation attendent un avis juridique ; les exécutions sont des simulations qui se contentent de rendre compte.",
+      "reports": "Rapports d’exécution",
+      "reportsIntro": "Identifiants de documents et références de dossiers uniquement, jamais de noms de fichiers. Les rapports sont conservés {days} jours.",
+      "noReports": "Aucune exécution n’a encore été enregistrée.",
+      "modes": {
+        "dry-run": "Simulation",
+        "execute": "Exécution"
+      },
+      "outcomes": {
+        "ok": "Terminée",
+        "partial_failure": "Terminée avec des échecs",
+        "refused": "Refusée",
+        "failed": "Échouée"
+      },
+      "refusals": {
+        "policy_not_approved": "Exécution refusée : la politique de conservation n’est pas approuvée.",
+        "execution_disabled": "Exécution refusée : l’exécution n’est pas activée dans cet environnement."
+      },
+      "summary": "{eligible} éligibles · {due} à supprimer · {quarantined} mis en quarantaine · {purged} supprimés · {restored} restaurés · {failed} en échec · {held} en conservation légale · {undecided} non décidés",
+      "showDocuments": "{count, plural, one {Afficher # document} other {Afficher # documents}}",
+      "documentsOf": "Documents de l’exécution du {date}",
+      "columns": {
+        "document": "Identifiant du document",
+        "record": "Dossier",
+        "rule": "Règle",
+        "deleteAfter": "Fin de conservation",
+        "action": "Action",
+        "outcome": "Résultat"
+      },
+      "basis": {
+        "delivered_shipment": "7 ans après la livraison",
+        "closed_quote_request": "12 mois après la clôture"
+      },
+      "actions": {
+        "quarantine": "Mise en quarantaine",
+        "purge": "Suppression définitive",
+        "restore": "Restauration"
+      },
+      "itemOutcomes": {
+        "planned": "Serait effectué (simulation)",
+        "quarantined": "Mis en quarantaine",
+        "purged": "Supprimé",
+        "restored": "Restauré",
+        "skipped": "Ignoré",
+        "failed": "Échec",
+        "deferred": "Reporté à la prochaine exécution"
+      },
+      "stages": {
+        "mark": "marquage",
+        "check": "vérification du stockage",
+        "move": "transfert en quarantaine",
+        "record": "enregistrement de l’état",
+        "remove": "suppression",
+        "restore": "restauration"
+      },
+      "truncated": "{shown} documents affichés sur {total}.",
+      "reconcile": {
+        "title": "Vérification du stockage",
+        "intro": "Compare les dossiers de documents aux fichiers stockés. En lecture seule : rien n’est jamais déplacé, restauré ni supprimé. Les procédures pour chaque anomalie figurent dans le guide de conservation.",
+        "run": "Vérifier le stockage maintenant",
+        "notConfigured": "Le stockage n’est pas configuré dans cet environnement.",
+        "failed": "La vérification du stockage n’a pas pu aboutir. Rien n’a été modifié.",
+        "checked": "Vérifié le {date} : {documents} dossiers, {objects} fichiers stockés.",
+        "allClear": "Aucune anomalie.",
+        "findings": {
+          "heldMissingFiles": "{count, plural, one {# document en conservation légale n’a pas de fichier} other {# documents en conservation légale n’ont pas de fichier}}",
+          "missingFiles": "{count, plural, one {# dossier n’a pas de fichier} other {# dossiers n’ont pas de fichier}}",
+          "misplaced": "{count, plural, one {# fichier n’est pas au bon endroit} other {# fichiers ne sont pas au bon endroit}}",
+          "stuckPending": "{count, plural, one {# suppression est bloquée avant la quarantaine} other {# suppressions sont bloquées avant la quarantaine}}",
+          "heldInDeletion": "{count, plural, one {# document en cours de suppression est désormais en conservation légale} other {# documents en cours de suppression sont désormais en conservation légale}}",
+          "overdueQuarantine": "{count, plural, one {# document en quarantaine a dépassé sa date de suppression} other {# documents en quarantaine ont dépassé leur date de suppression}}",
+          "orphanFiles": "{count, plural, one {# fichier stocké n’a pas de dossier} other {# fichiers stockés n’ont pas de dossier}}"
+        },
+        "states": {
+          "active": "Ordinaire",
+          "pending": "Suppression en attente",
+          "quarantined": "En quarantaine"
+        },
+        "held": "En conservation légale",
+        "orphanHint": "Chemins de stockage générés par le serveur, pas des noms de fichiers. Ils ne sont jamais supprimés automatiquement.",
+        "areas": {
+          "documents": "zone des documents",
+          "quarantine": "quarantaine",
+          "other": "autre"
+        }
+      }
     }
   },
   "aboutPage": {
@@ -1948,6 +2045,17 @@
         "missing_date": "Conservé : aucune date d’achèvement ou de clôture n’est enregistrée",
         "policy_not_set": "Conservé : aucune durée de conservation n’est définie"
       }
+    },
+    "deletion": {
+      "pending": "Suppression en cours : transfert vers la quarantaine",
+      "quarantined": "En quarantaine : supprimé définitivement après le {date}, sauf restauration ou conservation légale",
+      "noDownload": "Indisponible pendant la suppression",
+      "restore": "Restaurer le document",
+      "restoreConfirm": "Oui, le restaurer",
+      "restoreHint": "Le fichier est remis en place et le document redevient un document ordinaire. S’il est toujours éligible et sans conservation légale, la prochaine exécution relancera sa suppression.",
+      "restored": "Document restauré.",
+      "restoreNotNeeded": "Ce document n’est plus en cours de suppression.",
+      "restoreFailed": "Le document n’a pas pu être restauré. Lancez la vérification du stockage sur la page Conservation."
     }
   }
 }

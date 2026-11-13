@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db/client";
 import { pageStaff } from "@/lib/auth/page-user";
 import { isAdmin } from "@/lib/auth/types";
 import { retentionPolicy } from "@/config/retention";
-import { listLegalHolds } from "@/lib/services/legal-holds";
+import { listLegalHoldsForRecord } from "@/lib/services/legal-holds";
 import { LegalHoldsSection } from "@/components/admin/legal-holds-section";
 import { getShipmentForStaff } from "@/lib/services/shipments";
 import { AddEventForm, EventVisibilityToggle, NoteForm, UpdateShipmentForm } from "@/components/admin/admin-forms";
@@ -48,7 +48,8 @@ export default async function AdminShipmentDetail({ params }: { params: Promise<
   const emails = await listEmailsForShipment(getDb(), user, shipment.id);
   const documents = await listRecordDocumentsForStaff(getDb(), user, "shipment", shipment.id);
   const tlh = await getTranslations("admin.legalHolds");
-  const holds = await listLegalHolds(getDb(), user, [shipment.id, shipment.quoteRequestId, ...documents.map((d) => d.id)]);
+  // Holds on this shipment, its documents and the quote request it came from (which also covers these documents).
+  const holds = await listLegalHoldsForRecord(getDb(), user, { scope: "shipment", id: shipment.id, documentIds: documents.map((d) => d.id) });
   const dateTime = (d: Date | string) => format.dateTime(new Date(d), { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Dublin" });
   const statusLabel = (s: ShipmentStatus | null) => (s ? tsh(s) : "—");
   const actorLabel = (actor: string | null) =>
@@ -215,7 +216,7 @@ export default async function AdminShipmentDetail({ params }: { params: Promise<
         <h2 id="documents" className="mb-4 text-lg font-semibold">
           {tdoc("title")}
         </h2>
-        <DocumentList documents={documents} audience="staff" />
+        <DocumentList documents={documents} audience="staff" restoreLocale={isAdmin(user) ? locale : undefined} />
         {documentUploadsAvailable() ? (
           <DocumentUploadForm owner={{ type: "shipment", id: shipment.id }} className="mt-4 space-y-3" />
         ) : (

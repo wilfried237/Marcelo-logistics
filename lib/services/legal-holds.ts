@@ -78,3 +78,45 @@ export async function listLegalHolds(db: Database, user: AppUser, targetIds: str
     return holds.map((h) => ({ ...h, placedBy: nameOf.get(h.placedBy) ?? null, releasedBy: h.releasedBy ? (nameOf.get(h.releasedBy) ?? null) : null }));
   });
 }
+
+/** How a hold listed on a record's page relates to that record. */
+export type LegalHoldRelation = "this_record" | "related_request" | "related_shipment" | "document";
+
+export interface RecordLegalHold extends LegalHoldView {
+  relation: LegalHoldRelation;
+  /** Reference of the related shipment or quote request (relation related_*). */
+  relatedReference: string | null;
+}
+
+/**
+ * Every hold that affects the documents shown on a quote request or shipment page,
+ * each once, labelled with what it applies to:
+ * - quote request page: holds on the request, on its documents, and on the shipment
+ *   created from it (that hold also covers the request's documents);
+ * - shipment page: holds on the shipment, on its documents, and on the quote request
+ *   it came from (that hold also covers the shipment's documents).
+ * Staff only (RLS too).
+ */
+export async function listLegalHoldsForRecord(
+  db: Database,
+  user: AppUser,
+  record: { scope: "quote_request" | "shipment"; id: string; documentIds: string[] },
+): Promise<RecordLegalHold[]> {
+  assertStaff(user);
+  if (!z.uuid().safeParse(record.id).success) return [];
+  const related = await withUser(db, user.id, async (tx) => {
+    if (record.scope === "quote_request") {
+      const s = await tx.shipment.findFirst({ where: { quote: { quoteRequestId: record.id } }, select: { id: true, reference: true } });
+      return s ? { id: s.id, reference: s.reference, relation: "related_shipment" as const } : null;
+    }
+    const s = await tx.shipment.findUnique({ where: { id: record.id }, select: { quote: { select: { quoteRequest: { select: { id: true, reference: true } } } } } });
+    const r = s?.quote.quoteRequest;
+    return r ? { id: r.id, reference: r.reference, relation: "related_request" as const } : null;
+  });
+  const holds = await listLegalHolds(db, user, [...new Set([record.id, ...(related ? [related.id] : []), ...record.documentIds])]);
+  return holds.map((h) => {
+    if (h.targetId === record.id) return { ...h, relation: "this_record", relatedReference: null };
+    if (related && h.targetId === related.id) return { ...h, relation: related.relation, relatedReference: related.reference };
+    return { ...h, relation: "document", relatedReference: null };
+  });
+}

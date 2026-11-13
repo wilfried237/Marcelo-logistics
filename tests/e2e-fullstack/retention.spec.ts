@@ -25,7 +25,8 @@ const ADMIN = "demo.admin@example.test";
 const PASSWORD = process.env.SEED_USER_PASSWORD ?? "local-only-demo-password";
 
 const customer = { email: `retention.ui.${randomUUID().slice(0, 8)}@example.test`, password: `Cust-${randomUUID()}`, id: "" };
-const fixture = { shipmentRef: "", requestRef: "", fileName: `customs-${randomUUID().slice(0, 6)}.pdf` };
+const fixture = { shipmentRef: "", requestRef: "", fileName: `customs-${randomUUID().slice(0, 6)}.pdf`, quarantinedId: "", quarantinedKey: "" };
+const BUCKET = "customer-documents";
 const REASON = `Customs inquiry ${randomUUID().slice(0, 6)}`;
 
 async function signIn(page: Page, email: string, locale = "en") {
@@ -53,6 +54,7 @@ test.describe.serial("Document retention and legal holds", () => {
     );
   });
   test.afterAll(async () => {
+    if (fixture.quarantinedId) await service.storage.from(BUCKET).remove([fixture.quarantinedKey, `quarantine/${fixture.quarantinedId}`]);
     await resetLocalLoginLimits();
     if (customer.id) await service.auth.admin.deleteUser(customer.id).catch(() => undefined);
   });
@@ -85,6 +87,13 @@ test.describe.serial("Document retention and legal holds", () => {
     await expect(holds(page).getByText("1 active legal hold")).toBeVisible();
     await expect(holds(page).getByText(REASON)).toBeVisible();
     await expect(page.locator("main").getByText("On legal hold: will not be deleted while the hold lasts")).toBeVisible();
+    await expect(holds(page).getByText("Applies to this shipment and all its documents")).toBeVisible();
+
+    // The quote request page shows the same hold, with its relationship, once.
+    await page.goto(`/en/admin/quotes/${fixture.requestRef}`);
+    await expect(holds(page).getByText(REASON)).toHaveCount(1);
+    await expect(holds(page).getByText(`Applies to shipment ${fixture.shipmentRef}, created from this request: it also covers these documents`)).toBeVisible();
+    await page.goto(`/en/admin/shipments/${fixture.shipmentRef}`);
 
     // Staff: visible, never modifiable.
     const staffContext = await browser.newContext();
@@ -119,14 +128,77 @@ test.describe.serial("Document retention and legal holds", () => {
     ]);
   });
 
+  test("staff see the retention reports page and run the read-only storage check; customers cannot open it", async ({ page, browser }) => {
+    await signIn(page, STAFF);
+    await page.goto("/en/admin/retention");
+    await expect(page.getByRole("heading", { name: "Run reports" })).toBeVisible();
+    await expect(page.getByText("Automatic deletion is not active: retention periods await legal review, so runs are dry runs that only report.")).toBeVisible();
+    await page.getByRole("button", { name: "Check storage now" }).click();
+    await expect(page).toHaveURL(/check=1/);
+    await expect(page.getByText(/^Checked .+ records, \d+ stored files\.$/)).toBeVisible();
+    await page.goto("/fr/admin/retention");
+    await expect(page.getByRole("heading", { name: "Rapports d’exécution" })).toBeVisible();
+
+    const customerContext = await browser.newContext();
+    const customerPage = await customerContext.newPage();
+    await customerPage.goto("/en/login");
+    await customerPage.locator("input[name=email]").fill(customer.email);
+    await customerPage.locator("input[name=password]").fill(customer.password);
+    await customerPage.locator("form button[type=submit]").click();
+    await customerPage.waitForURL(/\/en\/portal/);
+    expect((await customerPage.goto("/en/admin/retention"))?.status()).toBe(404);
+    await customerContext.close();
+  });
+
+  test("a quarantined document shows its state without a download link; only an admin can restore it, through a confirmation", async ({ page, browser }) => {
+    // Local only: a document whose file sits in quarantine, as an execution run would leave it.
+    const key = `retention-ui/${randomUUID()}.pdf`;
+    const [row] = await localQuery<{ id: string }>(
+      `insert into public.documents (owner_type, owner_id, customer_id, storage_key, original_name, mime, size_bytes, uploaded_by)
+       select 'shipment', s.id, c.id, $2, 'quarantined-test.pdf', 'application/pdf', 10, $3
+         from public.shipments s, public.customers c where s.reference = $1 and c.user_id = $3 returning id`,
+      [fixture.shipmentRef, key, customer.id],
+    );
+    Object.assign(fixture, { quarantinedId: row.id, quarantinedKey: key });
+    const { error } = await service.storage.from(BUCKET).upload(`quarantine/${row.id}`, Buffer.from("%PDF-1.7\n"), { contentType: "application/pdf" });
+    if (error) throw new Error("could not store the local test file");
+    await localQuery("update public.documents set deletion_state = 'quarantined', deletion_state_at = now(), quarantine_key = 'quarantine/' || id, purge_after = now() + interval '30 days' where id = $1", [row.id]);
+
+    const item = (p: Page) => p.locator("main li", { hasText: "quarantined-test.pdf" });
+    const staffContext = await browser.newContext();
+    const staffPage = await staffContext.newPage();
+    await signIn(staffPage, STAFF);
+    await staffPage.goto(`/en/admin/shipments/${fixture.shipmentRef}`);
+    await expect(item(staffPage).getByText(/^In quarantine: removed for good after .+ unless restored or held$/)).toBeVisible();
+    await expect(item(staffPage).getByText("Not available during deletion")).toBeVisible();
+    await expect(item(staffPage).getByRole("link", { name: /Download/ })).toHaveCount(0);
+    await expect(item(staffPage).getByRole("button", { name: "Restore document" })).toHaveCount(0);
+    expect((await staffPage.request.get(`/api/documents/${row.id}`, { maxRedirects: 0 })).status()).toBe(404);
+    await staffContext.close();
+
+    await signIn(page, ADMIN);
+    await page.goto(`/en/admin/shipments/${fixture.shipmentRef}`);
+    await item(page).getByRole("button", { name: "Restore document" }).click();
+    await item(page).getByRole("button", { name: "Yes, restore it" }).click();
+    await expect(page.locator("main").getByText("Document restored.")).toBeVisible();
+    await page.reload();
+    await expect(item(page).getByRole("link", { name: /Download/ })).toBeVisible();
+    expect((await localQuery<{ deletion_state: string | null }>("select deletion_state::text as deletion_state from public.documents where id = $1", [row.id]))[0].deletion_state).toBeNull();
+    const [audit] = await localQuery<{ by_admin: boolean }>(
+      "select actor = (select id from auth.users where email = $2) as by_admin from public.audit_log where entity = 'documents' and entity_id = $1 and action = 'documents.update' order by id desc limit 1",
+      [row.id, ADMIN],
+    );
+    expect(audit.by_admin).toBe(true);
+  });
+
   test("phone layout and accessibility of the retention and legal hold sections (staff and admin)", async ({ browser }) => {
     for (const email of [STAFF, ADMIN]) {
       const context = await browser.newContext({ ...devices["Pixel 7"] });
       const page = await context.newPage();
       await signIn(page, email);
-      for (const path of [`/en/admin/shipments/${fixture.shipmentRef}`, `/fr/admin/shipments/${fixture.shipmentRef}`, `/en/admin/quotes/${fixture.requestRef}`]) {
+      for (const path of [`/en/admin/shipments/${fixture.shipmentRef}`, `/fr/admin/shipments/${fixture.shipmentRef}`, `/en/admin/quotes/${fixture.requestRef}`, "/en/admin/retention?check=1", "/fr/admin/retention"]) {
         await page.goto(path);
-        await expect(holds(page)).toBeVisible();
+        await expect(page.locator("main h1")).toBeVisible();
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, `${email} ${path}`).toBeLessThanOrEqual(0);
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
