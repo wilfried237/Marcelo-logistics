@@ -21,11 +21,14 @@ export interface RetentionFacts {
 
 export type UndecidedReason = "cancelled_shipment" | "unlinked" | "missing_date" | "policy_not_set";
 
+/** Which approved rule dates the document: completion of a delivered shipment, or closure of a quote request. */
+export type RetentionBasis = "delivered_shipment" | "closed_quote_request";
+
 export type RetentionState =
   | { kind: "held" }
   | { kind: "active" }
-  | { kind: "retained"; deleteAfter: Date }
-  | { kind: "eligible"; deleteAfter: Date }
+  | { kind: "retained"; deleteAfter: Date; basis: RetentionBasis }
+  | { kind: "eligible"; deleteAfter: Date; basis: RetentionBasis }
   | { kind: "undecided"; reason: UndecidedReason };
 
 /** Calendar arithmetic in UTC. 29 February plus whole years falls on 1 March. */
@@ -58,7 +61,8 @@ export function retentionState(facts: RetentionFacts, heldTargets: ReadonlySet<s
   if (holdTargets(facts).some((id) => heldTargets.has(id))) return { kind: "held" };
   if (!facts.ownerExists) return { kind: "undecided", reason: "unlinked" };
 
-  const dated = (deleteAfter: Date): RetentionState => (now.getTime() >= deleteAfter.getTime() ? { kind: "eligible", deleteAfter } : { kind: "retained", deleteAfter });
+  const dated = (deleteAfter: Date, basis: RetentionBasis): RetentionState =>
+    now.getTime() >= deleteAfter.getTime() ? { kind: "eligible", deleteAfter, basis } : { kind: "retained", deleteAfter, basis };
 
   if (facts.shipment) {
     const { status, completedAt } = facts.shipment;
@@ -66,14 +70,14 @@ export function retentionState(facts: RetentionFacts, heldTargets: ReadonlySet<s
     if (status !== "DELIVERED") return { kind: "active" };
     if (!completedAt) return { kind: "undecided", reason: "missing_date" };
     if (policy.deliveredShipmentYears === null) return { kind: "undecided", reason: "policy_not_set" };
-    return dated(addUtcYears(completedAt, policy.deliveredShipmentYears));
+    return dated(addUtcYears(completedAt, policy.deliveredShipmentYears), "delivered_shipment");
   }
   if (facts.request) {
     const { status, closedAt } = facts.request;
     if (!(CLOSED_QUOTE_STATUSES as readonly string[]).includes(status)) return { kind: "active" };
     if (!closedAt) return { kind: "undecided", reason: "missing_date" };
     if (policy.closedQuoteRequestMonths === null) return { kind: "undecided", reason: "policy_not_set" };
-    return dated(addUtcMonths(closedAt, policy.closedQuoteRequestMonths));
+    return dated(addUtcMonths(closedAt, policy.closedQuoteRequestMonths), "closed_quote_request");
   }
   return { kind: "undecided", reason: "unlinked" };
 }

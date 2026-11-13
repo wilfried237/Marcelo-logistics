@@ -10,9 +10,11 @@ import { addUtcMonths, addUtcYears } from "@/lib/domain/retention";
 import { loadAppUser } from "@/lib/services/users";
 import { issueQuote, respondToQuote, submitQuoteRequest, transitionQuoteRequest } from "@/lib/services/quote-requests";
 import { createShipmentForRequest, updateShipment } from "@/lib/services/shipments";
-import { listRecordDocumentsForStaff, type DocumentStorage } from "@/lib/services/documents";
-import { listLegalHolds, placeLegalHold, releaseLegalHold } from "@/lib/services/legal-holds";
-import { runRetention, runRetentionJob, type RetentionReport } from "@/lib/services/retention";
+import { documentDownloadUrl, listDocuments, listRecordDocuments, listRecordDocumentsForStaff, type DocumentStorage, type RetentionStorage } from "@/lib/services/documents";
+import { listLegalHolds, listLegalHoldsForRecord, placeLegalHold, releaseLegalHold } from "@/lib/services/legal-holds";
+import { quarantineKeyFor, restoreDocumentForAdmin, runRetention, runRetentionJob, type RetentionReport } from "@/lib/services/retention";
+import { listRetentionReports, reconcileDocuments } from "@/lib/services/reconciliation";
+import { retentionOperations } from "@/config/retention";
 import { expireQuotes } from "@/lib/services/jobs";
 
 /*
@@ -30,20 +32,50 @@ const DAY = 86_400_000;
 const inDays = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
 const policy: RetentionPolicy = { approved: true, deliveredShipmentYears: 7, closedQuoteRequestMonths: 12 };
 
-class MemoryStorage implements DocumentStorage {
+/**
+ * In-memory bucket with the semantics verified on real Supabase Storage
+ * (tests/supabase/retention-storage.test.ts): removing a missing file is not an
+ * error; a move fails if the source is missing or the destination exists.
+ * `failing` holds "op:key" (or "op:*") entries that throw, like a storage outage.
+ */
+class MemoryStorage implements DocumentStorage, RetentionStorage {
   files = new Set<string>();
   failing = new Set<string>();
-  removeCalls: string[] = [];
+  calls: string[] = [];
+  private op(op: string, key: string) {
+    this.calls.push(`${op}:${key}`);
+    if (this.failing.has(`${op}:${key}`) || this.failing.has(`${op}:*`)) throw new Error("storage unavailable");
+  }
+  get writes() {
+    return this.calls.filter((c) => /^(move|remove|upload):/.test(c));
+  }
   async upload(key: string) {
+    this.op("upload", key);
     this.files.add(key);
   }
   async remove(key: string) {
-    this.removeCalls.push(key);
-    if (this.failing.has(key)) throw new Error("storage unavailable");
-    this.files.delete(key); // removing a missing file is not an error (as in Supabase)
+    this.op("remove", key);
+    this.files.delete(key);
+  }
+  async exists(key: string) {
+    this.op("exists", key);
+    return this.files.has(key);
+  }
+  async move(from: string, to: string) {
+    this.op("move", from);
+    if (!this.files.has(from) || this.files.has(to)) throw new Error("storage move failed");
+    this.files.delete(from);
+    this.files.add(to);
+  }
+  async listKeys() {
+    this.op("list", "*");
+    return [...this.files];
+  }
+  async verify() {
+    this.op("verify", "*");
   }
   async signedUrl() {
-    return "";
+    return "signed";
   }
 }
 
@@ -101,7 +133,8 @@ const exists = async (id: string) => (await t.client.query("select 1 from public
 const completedAt = async (shipmentId: string) => (await t.client.query<{ completed_at: Date | null }>("select completed_at from public.shipments where id = $1", [shipmentId])).rows[0].completed_at;
 const closedAt = async (requestId: string) => (await t.client.query<{ closed_at: Date | null }>("select closed_at from public.quote_requests where id = $1", [requestId])).rows[0].closed_at;
 const dry = async (now: Date) => (await runRetention(db, new MemoryStorage(), { policy, execute: false, executionEnabled: false, now })) as RetentionReport;
-const listed = (report: RetentionReport) => report.eligible.map((e) => e.documentId);
+const listed = (report: RetentionReport) => report.items.filter((i) => i.action === "quarantine").map((i) => i.documentId);
+const item = (report: RetentionReport, id: string) => report.items.find((i) => i.documentId === id);
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -252,8 +285,8 @@ describe("retention rules (dry run)", () => {
     for (const d of [first, viaRequest, reupload]) expect(listed(before)).not.toContain(d.id);
     const after = await dry(new Date(deleteAfter.getTime() + 1000));
     for (const d of [first, viaRequest, reupload]) expect(listed(after)).toContain(d.id);
-    expect(after.eligible.find((e) => e.documentId === reupload.id)).toEqual({ documentId: reupload.id, reference: s.reference, ownerType: "shipment", deleteAfter: deleteAfter.toISOString() });
-    expect(after.eligible.find((e) => e.documentId === viaRequest.id)?.deleteAfter).toBe(deleteAfter.toISOString());
+    expect(item(after, reupload.id)).toEqual({ documentId: reupload.id, reference: s.reference, ownerType: "shipment", basis: "delivered_shipment", deleteAfter: deleteAfter.toISOString(), action: "quarantine", outcome: "planned" });
+    expect(item(after, viaRequest.id)?.deleteAfter).toBe(deleteAfter.toISOString());
     // References only: never file names.
     expect(JSON.stringify(after)).not.toMatch(/passport|scan|\.pdf/);
   });
@@ -265,7 +298,7 @@ describe("retention rules (dry run)", () => {
     const d = await doc("quote_request", r.requestId, storage);
     const deleteAfter = addUtcMonths((await closedAt(r.requestId))!, 12);
     expect(listed(await dry(new Date(deleteAfter.getTime() - 1000)))).not.toContain(d.id);
-    expect((await dry(new Date(deleteAfter.getTime() + 1000))).eligible.find((e) => e.documentId === d.id)).toMatchObject({ reference: r.reference, ownerType: "quote_request" });
+    expect(item(await dry(new Date(deleteAfter.getTime() + 1000)), d.id)).toMatchObject({ reference: r.reference, ownerType: "quote_request", basis: "closed_quote_request", action: "quarantine" });
   });
 
   it("never lists active shipments, open requests, cancelled shipments, unlinked documents or missing dates, however far ahead", async () => {
@@ -317,109 +350,347 @@ describe("retention rules (dry run)", () => {
     const s = await shipment("DELIVERED");
     await doc("shipment", s.id, storage);
     const [view] = await listRecordDocumentsForStaff(db, staff, "shipment", s.id);
-    expect(view.retention).toEqual({ kind: "retained", deleteAfter: addUtcYears((await completedAt(s.id))!, 7) });
+    expect(view.retention).toEqual({ kind: "retained", deleteAfter: addUtcYears((await completedAt(s.id))!, 7), basis: "delivered_shipment" });
     await placeLegalHold(db, admin, { scope: "shipment", targetId: s.id, reason: "Status display check" });
     expect((await listRecordDocumentsForStaff(db, staff, "shipment", s.id))[0].retention).toEqual({ kind: "held" });
   });
 });
 
-describe("deletion (execute)", () => {
+const deletionRow = async (id: string) =>
+  (await t.client.query<{ deletion_state: string | null; purge_after: Date | null; quarantine_key: string | null }>("select deletion_state::text as deletion_state, purge_after, quarantine_key from public.documents where id = $1", [id])).rows[0] ?? null;
+async function clearDocuments() {
+  await t.client.exec("alter table public.documents disable trigger documents_audit");
+  await t.client.query("delete from public.documents");
+  await t.client.exec("alter table public.documents enable trigger documents_audit");
+}
+async function withFailingTrigger(sql: string, fn: () => Promise<void>) {
+  await t.client.exec(`create function public.test_forced_failure() returns trigger language plpgsql as $$ begin raise exception 'test_forced_failure'; end $$; ${sql}`);
+  try {
+    await fn();
+  } finally {
+    await t.client.exec("drop trigger if exists test_forced_failure on public.documents; drop function public.test_forced_failure();");
+  }
+}
+
+describe("deletion (execute): mark, quarantine, then remove for good after the grace period", () => {
   let storage: MemoryStorage;
   let s: Awaited<ReturnType<typeof shipment>>;
   let when: Date;
+  let afterGrace: Date;
   beforeEach(async () => {
     // Earlier tests leave eligible documents; run each test on a clean set.
-    await t.client.exec("alter table public.documents disable trigger documents_audit");
-    await t.client.query("delete from public.documents");
-    await t.client.exec("alter table public.documents enable trigger documents_audit");
+    await clearDocuments();
     storage = new MemoryStorage();
     s = await shipment("DELIVERED");
     when = new Date(addUtcYears((await completedAt(s.id))!, 7).getTime() + 1000);
+    afterGrace = new Date(when.getTime() + (retentionOperations.quarantineDays + 1) * DAY);
   });
-  const execute = (now = when, p = policy, store = storage) => runRetention(db, store, { policy: p, execute: true, executionEnabled: true, now }) as Promise<RetentionReport>;
+  const execute = (now = when, p = policy, store: RetentionStorage = storage, operations = retentionOperations) =>
+    runRetention(db, store, { policy: p, execute: true, executionEnabled: true, now, operations }) as Promise<RetentionReport>;
 
-  it("refuses to delete unless the policy is approved AND execution is enabled; the configured policy is not approved", async () => {
+  it("refuses unless the policy is approved AND execution is enabled; the configured policy is not approved", async () => {
     await doc("shipment", s.id, storage);
+    const before = storage.calls.length;
     expect(configuredPolicy.approved).toBe(false);
     expect(await runRetention(db, storage, { policy: configuredPolicy, execute: true, executionEnabled: true, now: when })).toEqual({ refused: true, reason: "policy_not_approved" });
     expect(await runRetention(db, storage, { policy, execute: true, executionEnabled: false, now: when })).toEqual({ refused: true, reason: "execution_disabled" });
-    expect(storage.removeCalls).toEqual([]);
+    expect(storage.calls.length).toBe(before);
   });
 
-  it("deletes the file and the record, audits the deletion without the file name, and finds nothing more on a re-run", async () => {
+  it("quarantines first, hides the document, removes it only after the grace period, audits each step without the file name, then finds nothing more", async () => {
     const d = await doc("shipment", s.id, storage);
-    const report = await execute();
-    expect(report).toMatchObject({ mode: "execute", documentsEligible: 1, documentsDeleted: 1, documentsFailed: 0 });
+    expect(await execute()).toMatchObject({ mode: "execute", documentsEligible: 1, documentsQuarantined: 1, documentsPurged: 0, documentsFailed: 0 });
     expect(storage.files.has(d.key)).toBe(false);
-    expect(await exists(d.id)).toBe(false);
-    const [audit] = (await t.client.query<{ actor: string | null; before: Record<string, unknown> }>("select actor, before from public.audit_log where entity = 'documents' and entity_id = $1 and action = 'documents.delete'", [d.id])).rows;
-    expect(audit.actor).toBeNull();
-    expect(audit.before.original_name).toBe("[redacted]");
-    expect(await execute()).toMatchObject({ documentsEligible: 0, documentsDeleted: 0 });
-  });
+    expect(storage.files.has(quarantineKeyFor(d.id))).toBe(true);
+    const row = await deletionRow(d.id);
+    expect(row).toMatchObject({ deletion_state: "quarantined", quarantine_key: `quarantine/${d.id}` });
+    expect(row.purge_after!.getTime()).toBe(when.getTime() + retentionOperations.quarantineDays * DAY);
 
-  it("a storage failure keeps the record and file; the next run completes", async () => {
-    const d = await doc("shipment", s.id, storage);
-    storage.failing.add(d.key);
-    expect(await execute()).toMatchObject({ documentsDeleted: 0, documentsFailed: 1, failedIds: [d.id] });
+    // Hidden from the customer, not downloadable by anyone; staff see the state.
+    expect((await listRecordDocuments(db, customer, "shipment", s.id)).map((x) => x.id)).not.toContain(d.id);
+    expect((await listDocuments(db, customer)).map((x) => x.id)).not.toContain(d.id);
+    expect(await documentDownloadUrl(db, storage, customer, d.id)).toBeNull();
+    expect(await documentDownloadUrl(db, storage, staff, d.id)).toBeNull();
+    expect((await listRecordDocumentsForStaff(db, staff, "shipment", s.id)).find((x) => x.id === d.id)?.deletion).toEqual({ state: "quarantined", purgeAfter: row.purge_after });
+
+    // Each transition is audited (pending, then quarantined), never with the file name.
+    const audit = (await t.client.query<{ action: string; state: string | null; before: unknown; after: unknown }>("select action, after ->> 'deletion_state' as state, before, after from public.audit_log where entity = 'documents' and entity_id = $1 order by id", [d.id])).rows;
+    expect(audit.filter((a) => a.action === "documents.update").map((a) => a.state)).toEqual(["pending", "quarantined"]);
+    expect(JSON.stringify(audit)).not.toMatch(/passport/);
+
+    // Not before the grace period ends.
+    expect(await execute(new Date(when.getTime() + (retentionOperations.quarantineDays - 1) * DAY))).toMatchObject({ documentsDue: 0, documentsPurged: 0 });
     expect(await exists(d.id)).toBe(true);
-    expect(storage.files.has(d.key)).toBe(true);
-    storage.failing.clear();
-    expect(await execute()).toMatchObject({ documentsDeleted: 1, documentsFailed: 0 });
+    expect(await execute(afterGrace)).toMatchObject({ documentsDue: 1, documentsPurged: 1, documentsFailed: 0 });
+    expect(storage.files.has(quarantineKeyFor(d.id))).toBe(false);
     expect(await exists(d.id)).toBe(false);
+    const [removed] = (await t.client.query<{ actor: string | null; before: Record<string, unknown> }>("select actor, before from public.audit_log where entity = 'documents' and entity_id = $1 and action = 'documents.delete'", [d.id])).rows;
+    expect(removed.actor).toBeNull();
+    expect(removed.before.original_name).toBe("[redacted]");
+    expect(await execute(afterGrace)).toMatchObject({ documentsEligible: 0, documentsDue: 0, documentsPurged: 0 });
   });
 
-  it("a record deletion failure after the file was removed keeps the record; the next run removes the absent file without error and deletes it", async () => {
+  it("a storage failure while moving leaves the document pending (already committed, file in place); the next run completes", async () => {
     const d = await doc("shipment", s.id, storage);
-    await t.client.exec(`
-      create function public.test_fail_document_delete() returns trigger language plpgsql as $$ begin raise exception 'test_forced_failure'; end $$;
-      create trigger test_fail_document_delete before delete on public.documents for each row when (old.id = '${d.id}') execute function public.test_fail_document_delete();`);
-    try {
-      expect(await execute()).toMatchObject({ documentsDeleted: 0, documentsFailed: 1 });
-      expect(await exists(d.id)).toBe(true);
-      expect(storage.files.has(d.key)).toBe(false); // the file went; storage is not transactional
-    } finally {
-      await t.client.exec("drop trigger test_fail_document_delete on public.documents; drop function public.test_fail_document_delete();");
-    }
-    expect(await execute()).toMatchObject({ documentsDeleted: 1, documentsFailed: 0 });
-    expect(storage.removeCalls.filter((k) => k === d.key)).toHaveLength(2);
+    storage.failing.add(`move:${d.key}`);
+    const report = await execute();
+    expect(report).toMatchObject({ documentsQuarantined: 0, documentsFailed: 1, failedIds: [d.id] });
+    expect(item(report, d.id)).toMatchObject({ outcome: "failed", stage: "move" });
+    expect((await deletionRow(d.id)).deletion_state).toBe("pending");
+    expect(storage.files.has(d.key)).toBe(true);
+    expect(await documentDownloadUrl(db, storage, customer, d.id)).toBeNull();
+    storage.failing.clear();
+    expect(await execute()).toMatchObject({ documentsQuarantined: 1, documentsFailed: 0 });
+  });
+
+  it("storage that cannot answer changes nothing: no move, no removal; an unavailable bucket stops the run before anything", async () => {
+    const d = await doc("shipment", s.id, storage);
+    storage.failing.add("verify:*");
+    await expect(execute()).rejects.toThrow("storage unavailable");
+    expect(await deletionRow(d.id)).toMatchObject({ deletion_state: null }); // not even marked
+    storage.failing.clear();
+    storage.failing.add("exists:*");
+    expect(item(await execute(), d.id)).toMatchObject({ outcome: "failed", stage: "check" });
+    expect(storage.files.has(d.key)).toBe(true);
+    expect(storage.writes.filter((w) => !w.startsWith("upload:"))).toEqual([]);
+  });
+
+  it("a database failure after the move keeps the document pending with its file in quarantine; the next run records it without moving again", async () => {
+    const d = await doc("shipment", s.id, storage);
+    await withFailingTrigger(
+      `create trigger test_forced_failure before update on public.documents for each row when (new.deletion_state = 'quarantined' and old.id = '${d.id}') execute function public.test_forced_failure();`,
+      async () => {
+        expect(item(await execute(), d.id)).toMatchObject({ outcome: "failed", stage: "record" });
+        expect((await deletionRow(d.id)).deletion_state).toBe("pending"); // never an ordinary document with a moved file
+        expect(storage.files.has(quarantineKeyFor(d.id))).toBe(true);
+      },
+    );
+    expect(item(await execute(), d.id)).toMatchObject({ outcome: "quarantined" });
+    expect(storage.calls.filter((c) => c === `move:${d.key}`)).toHaveLength(1);
+  });
+
+  it("a removal failure keeps the document quarantined with its file; a removal that silently did nothing is caught; the next run completes", async () => {
+    const d = await doc("shipment", s.id, storage);
+    await execute();
+    storage.failing.add(`remove:${quarantineKeyFor(d.id)}`);
+    expect(item(await execute(afterGrace), d.id)).toMatchObject({ outcome: "failed", stage: "remove" });
+    expect((await deletionRow(d.id)).deletion_state).toBe("quarantined");
+    expect(storage.files.has(quarantineKeyFor(d.id))).toBe(true);
+    storage.failing.clear();
+    // Like Supabase with a misconfigured bucket: no error, nothing removed.
+    const silent = new MemoryStorage();
+    silent.files = storage.files;
+    silent.remove = async () => undefined;
+    expect(item(await execute(afterGrace, policy, silent), d.id)).toMatchObject({ outcome: "failed", stage: "remove", note: "still_present" });
+    expect(await exists(d.id)).toBe(true);
+    expect(await execute(afterGrace)).toMatchObject({ documentsPurged: 1 });
+  });
+
+  it("a record deletion failure after the file was removed leaves a quarantined record (never an ordinary one), reported by reconciliation; the next run deletes it", async () => {
+    const d = await doc("shipment", s.id, storage);
+    await execute();
+    await withFailingTrigger(`create trigger test_forced_failure before delete on public.documents for each row when (old.id = '${d.id}') execute function public.test_forced_failure();`, async () => {
+      expect(item(await execute(afterGrace), d.id)).toMatchObject({ outcome: "failed", stage: "record" });
+    });
+    expect((await deletionRow(d.id)).deletion_state).toBe("quarantined");
+    expect(storage.files.has(quarantineKeyFor(d.id))).toBe(false);
+    const check = await reconcileDocuments(db, storage, staff);
+    expect(check.missingFiles.map((m) => [m.documentId, m.state])).toContainEqual([d.id, "quarantined"]);
+    expect(item(await execute(afterGrace), d.id)).toMatchObject({ outcome: "purged", note: "file_already_absent" });
     expect(await exists(d.id)).toBe(false);
   });
 
-  it("never deletes documents of active shipments or under a legal hold", async () => {
+  it("a legal hold placed during a deletion stops it: pending and quarantined documents are restored at the next run, never removed", async () => {
+    const pending = await doc("shipment", s.id, storage);
+    const other = await shipment("DELIVERED");
+    const quarantined = await doc("shipment", other.id, storage);
+    const later = new Date(addUtcYears((await completedAt(other.id))!, 7).getTime() + 1000);
+    storage.failing.add(`move:${pending.key}`);
+    await execute(later); // one marked pending (its move failed), the other quarantined
+    storage.failing.clear();
+    expect((await deletionRow(pending.id)).deletion_state).toBe("pending");
+    expect((await deletionRow(quarantined.id)).deletion_state).toBe("quarantined");
+    await placeLegalHold(db, admin, { scope: "document", targetId: pending.id, reason: "Hold while pending" });
+    await placeLegalHold(db, admin, { scope: "shipment", targetId: other.id, reason: "Hold while quarantined" });
+
+    const report = await execute(new Date(later.getTime() + (retentionOperations.quarantineDays + 1) * DAY));
+    expect(report.documentsPurged).toBe(0);
+    for (const d of [pending, quarantined]) {
+      expect(item(report, d.id)).toMatchObject({ action: "restore", outcome: "restored" });
+      expect(await deletionRow(d.id)).toMatchObject({ deletion_state: null, purge_after: null, quarantine_key: null });
+      expect(storage.files.has(d.key)).toBe(true);
+      expect(storage.files.has(quarantineKeyFor(d.id))).toBe(false);
+    }
+  });
+
+  it("never touches documents of active shipments or under a legal hold", async () => {
     const active = await doc("shipment", (await shipment("BOOKED")).id, storage);
     const held = await doc("shipment", s.id, storage);
     await placeLegalHold(db, admin, { scope: "document", targetId: held.id, reason: "Hold before execution" });
     const report = await execute(new Date(Date.now() + 100 * 365 * DAY));
-    expect(report.documentsDeleted).toBe(0);
-    expect(await exists(active.id)).toBe(true);
-    expect(await exists(held.id)).toBe(true);
+    expect(report).toMatchObject({ documentsQuarantined: 0, documentsPurged: 0 });
+    for (const d of [active, held]) expect(await deletionRow(d.id)).toMatchObject({ deletion_state: null });
+    expect(storage.writes.filter((w) => !w.startsWith("upload:"))).toEqual([]);
+  });
+
+  it("an admin can restore a document in quarantine (audited as the admin); staff cannot", async () => {
+    const d = await doc("shipment", s.id, storage);
+    await execute();
+    await expect(restoreDocumentForAdmin(db, storage, staff, d.id)).rejects.toBeInstanceOf(AuthorizationError);
+    expect(await restoreDocumentForAdmin(db, storage, admin, d.id)).toEqual({ ok: true });
+    expect(storage.files.has(d.key)).toBe(true);
+    expect(await deletionRow(d.id)).toMatchObject({ deletion_state: null });
+    const [audit] = (await t.client.query<{ actor: string }>("select actor from public.audit_log where entity = 'documents' and entity_id = $1 and action = 'documents.update' order by id desc limit 1", [d.id])).rows;
+    expect(audit.actor).toBe(admin.id);
+    expect(await documentDownloadUrl(db, storage, customer, d.id)).toBe("signed");
+    expect(await restoreDocumentForAdmin(db, storage, admin, d.id)).toEqual({ ok: false, code: "not_found" });
+  });
+
+  it("inconsistent storage is reported and never forced: missing file, file in both places, original back in place", async () => {
+    const missing = await doc("shipment", s.id, storage);
+    storage.files.delete(missing.key);
+    expect(item(await execute(), missing.id)).toMatchObject({ outcome: "failed", stage: "move", note: "file_missing" });
+    expect((await deletionRow(missing.id)).deletion_state).toBe("pending");
+
+    await clearDocuments();
+    const both = await doc("shipment", s.id, storage);
+    await execute();
+    storage.files.add(both.key); // a copy of the original reappeared
+    expect(item(await execute(afterGrace), both.id)).toMatchObject({ outcome: "failed", note: "both_present" });
+    expect(storage.files.has(quarantineKeyFor(both.id))).toBe(true);
+    expect(storage.calls).not.toContain(`remove:${quarantineKeyFor(both.id)}`);
+
+    await clearDocuments();
+    const back = await doc("shipment", s.id, storage);
+    await execute();
+    storage.files.delete(quarantineKeyFor(back.id));
+    storage.files.add(back.key); // an earlier restore moved the file back but was not recorded
+    expect(item(await execute(afterGrace), back.id)).toMatchObject({ outcome: "restored", note: "original_present" });
+    expect(await deletionRow(back.id)).toMatchObject({ deletion_state: null });
+  });
+
+  it("stops starting new documents when the run's time budget is spent; the rest are deferred, untouched", async () => {
+    const d = await doc("shipment", s.id, storage);
+    const report = await execute(when, policy, storage, { ...retentionOperations, runBudgetMs: -1 });
+    expect(report).toMatchObject({ documentsDeferred: 1, documentsQuarantined: 0 });
+    expect(item(report, d.id)).toMatchObject({ outcome: "deferred", note: "time_budget" });
+    expect(await deletionRow(d.id)).toMatchObject({ deletion_state: null });
   });
 });
 
-describe("scheduled job and monitoring", () => {
-  it("records each run; a partial failure marks the run failed and queues one staff alert", async () => {
-    await t.client.exec("alter table public.documents disable trigger documents_audit");
-    await t.client.query("delete from public.documents");
-    await t.client.exec("alter table public.documents enable trigger documents_audit");
+describe("run reports (staff evidence) and monitoring", () => {
+  it("saves every run (dry runs, refusals, partial failures) with ids, references and rules, never file names; staff only; never changed; pruned", async () => {
+    await clearDocuments();
     const storage = new MemoryStorage();
     const s = await shipment("DELIVERED");
     const d = await doc("shipment", s.id, storage);
     const now = new Date(addUtcYears((await completedAt(s.id))!, 7).getTime() + 1000);
+    const [old] = await asSystem<{ id: string }>(t.client, "insert into public.retention_reports (created_at, mode, outcome) values (now() - interval '400 days', 'dry-run', 'ok') returning id::text as id");
 
-    const dryRun = await runRetentionJob(db, storage, { policy, execute: false, executionEnabled: false, now });
-    expect(dryRun).toMatchObject({ mode: "dry-run", documentsEligible: 1 });
+    expect(await runRetentionJob(db, storage, { policy, execute: false, executionEnabled: false, now })).toMatchObject({ mode: "dry-run", documentsEligible: 1 });
     const [ok] = (await t.client.query<{ job: string; ok: boolean; summary: Record<string, unknown> }>("select job, ok, summary from public.job_runs where job = 'retention' order by id desc limit 1")).rows;
-    expect(ok).toMatchObject({ job: "retention", ok: true, summary: { mode: "dry-run", eligible: 1, deleted: 0 } });
+    expect(ok).toMatchObject({ job: "retention", ok: true, summary: { mode: "dry-run", eligible: 1, purged: 0 } });
+    const [latest] = await listRetentionReports(db, staff, 1);
+    expect(latest).toMatchObject({ mode: "dry-run", outcome: "ok", itemsTotal: 1 });
+    expect(latest.items).toEqual([expect.objectContaining({ documentId: d.id, reference: s.reference, basis: "delivered_shipment", action: "quarantine", outcome: "planned" })]);
+    expect(JSON.stringify([latest.items, latest.counts])).not.toMatch(/passport|\.pdf/);
+    expect(storage.writes.filter((w) => !w.startsWith("upload:"))).toEqual([]); // a dry run never touches storage
+    // Pruned after reportRetentionDays.
+    expect((await t.client.query("select 1 from public.retention_reports where id = $1", [old.id])).rows).toHaveLength(0);
 
-    storage.failing.add(d.key);
-    const failed = await runRetentionJob(db, storage, { policy, execute: true, executionEnabled: true, now });
-    expect(failed).toMatchObject({ documentsFailed: 1 });
+    // Staff read only; customers see nothing; nobody changes a report.
+    await expect(listRetentionReports(db, customer)).rejects.toBeInstanceOf(AuthorizationError);
+    expect(await asUser(t.client, customer.id, "select id from public.retention_reports")).toEqual([]);
+    await expectDbError(asUser(t.client, staff.id, "insert into public.retention_reports (mode, outcome) values ('execute', 'ok')"), /permission denied/);
+    await expectDbError(asUser(t.client, staff.id, "delete from public.retention_reports"), /permission denied/);
+    await expectDbError(asSystem(t.client, "update public.retention_reports set outcome = 'failed'"), /cannot be changed/);
+
+    // A refused execution is recorded too.
+    await runRetentionJob(db, storage, { policy: configuredPolicy, execute: true, executionEnabled: true, now });
+    expect((await listRetentionReports(db, staff, 1))[0]).toMatchObject({ mode: "execute", outcome: "refused", refusal: "policy_not_approved" });
+
+    // A partial failure: the run is failed, staff are alerted once, the report shows the stage.
+    storage.failing.add(`move:${d.key}`);
+    expect(await runRetentionJob(db, storage, { policy, execute: true, executionEnabled: true, now })).toMatchObject({ documentsFailed: 1 });
     const [run] = (await t.client.query<{ ok: boolean; error: string }>("select ok, error from public.job_runs where job = 'retention' order by id desc limit 1")).rows;
     expect(run.ok).toBe(false);
-    expect(run.error).toContain(d.id);
+    expect(run.error).toContain(`${d.id} at move`);
     expect(run.error).not.toMatch(/passport|\.pdf/);
-    const alerts = (await t.client.query("select 1 from public.email_deliveries where template = 'staff_job_failure' and payload ->> 'job' = 'retention'")).rows;
-    expect(alerts).toHaveLength(1);
+    expect((await t.client.query("select 1 from public.email_deliveries where template = 'staff_job_failure' and payload ->> 'job' = 'retention'")).rows).toHaveLength(1);
+    const [failedReport] = await listRetentionReports(db, staff, 1);
+    expect(failedReport).toMatchObject({ mode: "execute", outcome: "partial_failure" });
+    expect(failedReport.items).toEqual([expect.objectContaining({ documentId: d.id, outcome: "failed", stage: "move" })]);
+  });
+});
+
+describe("reconciliation (staff, read-only)", () => {
+  it("finds missing files, held documents without files, stuck and overdue deletions, misplaced and orphan files, and changes nothing", async () => {
+    await clearDocuments();
+    const storage = new MemoryStorage();
+    const s = await shipment("DELIVERED");
+    const fine = await doc("shipment", s.id, storage);
+    const missing = await doc("shipment", s.id, storage);
+    storage.files.delete(missing.key);
+    const heldMissing = await doc("shipment", s.id, storage);
+    storage.files.delete(heldMissing.key);
+    await placeLegalHold(db, admin, { scope: "document", targetId: heldMissing.id, reason: "Evidence for a claim" });
+    const stuck = await doc("shipment", s.id, storage);
+    await asSystem(t.client, "update public.documents set deletion_state = 'pending', deletion_state_at = now() - interval '2 days', quarantine_key = 'quarantine/' || id where id = $1", [stuck.id]);
+    const overdue = await doc("shipment", s.id, storage);
+    storage.files.delete(overdue.key);
+    storage.files.add(quarantineKeyFor(overdue.id));
+    await asSystem(t.client, "update public.documents set deletion_state = 'quarantined', deletion_state_at = now() - interval '40 days', quarantine_key = 'quarantine/' || id, purge_after = now() - interval '3 days' where id = $1", [overdue.id]);
+    const misplaced = await doc("shipment", s.id, storage);
+    storage.files.delete(misplaced.key);
+    storage.files.add(quarantineKeyFor(misplaced.id));
+    storage.files.add(`${customer.customerId}/shipment/${randomUUID()}.pdf`);
+    const before = storage.writes.length;
+
+    await expect(reconcileDocuments(db, storage, customer)).rejects.toBeInstanceOf(AuthorizationError);
+    const r = await reconcileDocuments(db, storage, staff);
+    const ids = (list: { documentId: string }[]) => list.map((i) => i.documentId).sort();
+    expect(r.documentsChecked).toBe(6);
+    expect(ids(r.missingFiles)).toEqual([missing.id, heldMissing.id].sort());
+    expect(ids(r.heldMissingFiles)).toEqual([heldMissing.id]);
+    expect(ids(r.stuckPending)).toEqual([stuck.id]);
+    expect(ids(r.overdueQuarantine)).toEqual([overdue.id]);
+    expect(ids(r.misplaced)).toEqual([misplaced.id]);
+    expect(r.orphanFilesTotal).toBe(1);
+    expect(r.orphanFiles[0].area).toBe("documents");
+    expect(ids([...r.missingFiles, ...r.misplaced])).not.toContain(fine.id);
+    expect(JSON.stringify(r)).not.toMatch(/passport/);
+    expect(storage.writes.length).toBe(before); // read-only
+    expect(await exists(missing.id)).toBe(true);
+  });
+});
+
+describe("legal holds shown on related records", () => {
+  it("the quote page lists holds on the request, its documents and the shipment created from it; the shipment page the reverse; each once", async () => {
+    const storage = new MemoryStorage();
+    const s = await shipment("DELIVERED");
+    const requestDoc = await doc("quote_request", s.requestId, storage);
+    const onShipment = await placeLegalHold(db, admin, { scope: "shipment", targetId: s.id, reason: "Shipment dispute" });
+    const onRequest = await placeLegalHold(db, admin, { scope: "quote_request", targetId: s.requestId, reason: "Quotation dispute" });
+    const onDoc = await placeLegalHold(db, admin, { scope: "document", targetId: requestDoc.id, reason: "Invoice evidence" });
+    const id = (r: typeof onShipment) => (r.ok ? r.data!.id : "");
+
+    const quotePage = await listLegalHoldsForRecord(db, staff, { scope: "quote_request", id: s.requestId, documentIds: [requestDoc.id] });
+    expect(quotePage.map((h) => [h.id, h.relation, h.relatedReference]).sort()).toEqual(
+      [
+        [id(onShipment), "related_shipment", s.reference],
+        [id(onRequest), "this_record", null],
+        [id(onDoc), "document", null],
+      ].sort(),
+    );
+    const shipmentPage = await listLegalHoldsForRecord(db, staff, { scope: "shipment", id: s.id, documentIds: [] });
+    expect(shipmentPage.map((h) => [h.id, h.relation, h.relatedReference]).sort()).toEqual(
+      [
+        [id(onShipment), "this_record", null],
+        [id(onRequest), "related_request", s.requestRef],
+      ].sort(),
+    );
+    // The hold on the shipment covers the request's document too.
+    expect((await listRecordDocumentsForStaff(db, staff, "quote_request", s.requestId))[0].retention).toEqual({ kind: "held" });
+    await expect(listLegalHoldsForRecord(db, customer, { scope: "shipment", id: s.id, documentIds: [] })).rejects.toBeInstanceOf(AuthorizationError);
   });
 });

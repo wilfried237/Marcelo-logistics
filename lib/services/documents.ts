@@ -15,6 +15,23 @@ export interface DocumentStorage {
   signedUrl(key: string, expiresInSeconds: number): Promise<string>;
 }
 
+/** The storage operations retention and reconciliation need. Every method throws when storage cannot answer. */
+export interface RetentionStorage {
+  /** No error when the file is already missing. */
+  remove(key: string): Promise<void>;
+  /** True or false; throws on any storage error (never guesses). */
+  exists(key: string): Promise<boolean>;
+  /** Fails if the source is missing or the destination exists. */
+  move(from: string, to: string): Promise<void>;
+  /** Every object key in the bucket (read-only). */
+  listKeys(): Promise<string[]>;
+  /**
+   * Throws unless the bucket exists and answers. Needed because a listing of a missing
+   * bucket is simply empty, which would make every file look absent.
+   */
+  verify(): Promise<void>;
+}
+
 /**
  * Identifies the real file type from its first bytes. The browser-declared MIME
  * type and file extension are ignored.
@@ -115,6 +132,8 @@ async function queueStaffUploadAlert(db: Database, actor: string, documentId: st
 export async function listDocuments(db: Database, user: AppUser) {
   return withUser(db, user.id, (tx) =>
     tx.document.findMany({
+      // Documents being deleted under the retention policy are no longer offered.
+      where: { deletionState: null },
       select: { id: true, ownerType: true, ownerId: true, originalName: true, mime: true, sizeBytes: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: 200,
@@ -134,6 +153,8 @@ export interface RecordDocument {
   uploader?: { kind: "customer" | "staff"; name: string | null };
   /** Staff views: where the document stands in the retention policy (config/retention.ts). */
   retention?: RetentionState;
+  /** Staff views: a retention deletion in progress (the file cannot be downloaded meanwhile). */
+  deletion?: { state: "pending" | "quarantined"; purgeAfter: Date | null } | null;
 }
 
 const recordDocumentSelect = { id: true, originalName: true, mime: true, sizeBytes: true, createdAt: true } as const;
@@ -153,7 +174,7 @@ async function uploadersOf(db: Database, actor: string, ids: string[]) {
 export async function listRecordDocuments(db: Database, user: AppUser, ownerType: DocumentOwnerType, ownerId: string): Promise<RecordDocument[]> {
   if (!UUID.test(ownerId)) return [];
   const docs = await withUser(db, user.id, (tx) =>
-    tx.document.findMany({ where: { ownerType, ownerId }, select: recordDocumentSelect, orderBy: { createdAt: "desc" }, take: 100 }),
+    tx.document.findMany({ where: { ownerType, ownerId, deletionState: null }, select: recordDocumentSelect, orderBy: { createdAt: "desc" }, take: 100 }),
   );
   const uploaders = await uploadersOf(db, user.id, docs.map((d) => d.id));
   return docs.map((d) => ({ ...d, addedByYou: uploaders.get(d.id) === user.id }));
@@ -164,7 +185,12 @@ export async function listRecordDocumentsForStaff(db: Database, user: AppUser, o
   assertStaff(user);
   if (!UUID.test(ownerId)) return [];
   const docs = await withUser(db, user.id, (tx) =>
-    tx.document.findMany({ where: { ownerType, ownerId }, select: recordDocumentSelect, orderBy: { createdAt: "desc" }, take: 100 }),
+    tx.document.findMany({
+      where: { ownerType, ownerId },
+      select: { ...recordDocumentSelect, deletionState: true, purgeAfter: true },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
   );
   const uploaders = await uploadersOf(db, user.id, docs.map((d) => d.id));
   const userIds = [...new Set(uploaders.values())];
@@ -179,10 +205,10 @@ export async function listRecordDocumentsForStaff(db: Database, user: AppUser, o
   const roleOf = new Map(profiles.map((p) => [p.id, p.role]));
   const nameOf = new Map(names.map((n) => [n.userId, n.name]));
   const retention = await withUser(db, user.id, (tx) => retentionStatesFor(tx, docs.map((d) => d.id), retentionPolicy));
-  return docs.map((d) => {
+  return docs.map(({ deletionState, purgeAfter, ...d }) => {
     const by = uploaders.get(d.id);
     const staffUpload = by ? roleOf.get(by) === "staff" || roleOf.get(by) === "admin" : false;
-    return { ...d, uploader: { kind: staffUpload ? "staff" : "customer", name: staffUpload && by ? (nameOf.get(by) ?? null) : null }, retention: retention.get(d.id) };
+    return { ...d, deletion: deletionState ? { state: deletionState, purgeAfter } : null, uploader: { kind: staffUpload ? "staff" : "customer", name: staffUpload && by ? (nameOf.get(by) ?? null) : null }, retention: retention.get(d.id) };
   });
 }
 
@@ -193,8 +219,9 @@ export async function listRecordDocumentsForStaff(db: Database, user: AppUser, o
  */
 export async function documentDownloadUrl(db: Database, storage: DocumentStorage, user: AppUser, documentId: string): Promise<string | null> {
   if (!UUID.test(documentId)) return null;
-  const visible = await withUser(db, user.id, (tx) => tx.document.findUnique({ where: { id: documentId }, select: { id: true } }));
-  if (!visible) return null;
+  const visible = await withUser(db, user.id, (tx) => tx.document.findUnique({ where: { id: documentId }, select: { id: true, deletionState: true } }));
+  // A document being deleted under the retention policy is not downloadable by anyone (its file may already be in quarantine).
+  if (!visible || visible.deletionState) return null;
   const row = await withSystem(db, user.id, (tx) => tx.document.findUnique({ where: { id: documentId }, select: { storageKey: true } }));
   if (!row) return null;
   return storage.signedUrl(row.storageKey, 60);

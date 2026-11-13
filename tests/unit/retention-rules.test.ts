@@ -27,14 +27,14 @@ describe("retention dates", () => {
 describe("retention state of a document", () => {
   it("delivered shipment: retained until completion + 7 years, then eligible (to the second)", () => {
     const deleteAfter = new Date("2033-03-15T10:00:00Z");
-    expect(retentionState(base(), none, new Date(deleteAfter.getTime() - 1), policy)).toEqual({ kind: "retained", deleteAfter });
-    expect(retentionState(base(), none, deleteAfter, policy)).toEqual({ kind: "eligible", deleteAfter });
+    expect(retentionState(base(), none, new Date(deleteAfter.getTime() - 1), policy)).toEqual({ kind: "retained", deleteAfter, basis: "delivered_shipment" });
+    expect(retentionState(base(), none, deleteAfter, policy)).toEqual({ kind: "eligible", deleteAfter, basis: "delivered_shipment" });
   });
 
   it("closed quote request without a shipment: 12 months after closure, for each closed status", () => {
     for (const status of ["EXPIRED", "DECLINED", "CANCELLED"]) {
       const facts = base({ ownerType: "quote_request", ownerId: "r1", shipment: null, request: { id: "r1", reference: "QRAAAAAA", status, closedAt: completed } });
-      expect(retentionState(facts, none, new Date("2027-03-15T10:00:00Z"), policy), status).toEqual({ kind: "eligible", deleteAfter: new Date("2027-03-15T10:00:00Z") });
+      expect(retentionState(facts, none, new Date("2027-03-15T10:00:00Z"), policy), status).toEqual({ kind: "eligible", deleteAfter: new Date("2027-03-15T10:00:00Z"), basis: "closed_quote_request" });
     }
   });
 
@@ -60,7 +60,7 @@ describe("retention state of a document", () => {
 
   it("a request that became a shipment follows the shipment, not the request", () => {
     const facts = base({ ownerType: "quote_request", ownerId: "r1", request: { id: "r1", reference: "QR", status: "CANCELLED", closedAt: completed } });
-    expect(retentionState(facts, none, new Date("2028-01-01T00:00:00Z"), policy)).toEqual({ kind: "retained", deleteAfter: new Date("2033-03-15T10:00:00Z") });
+    expect(retentionState(facts, none, new Date("2028-01-01T00:00:00Z"), policy)).toEqual({ kind: "retained", deleteAfter: new Date("2033-03-15T10:00:00Z"), basis: "delivered_shipment" });
   });
 
   it("a legal hold on the document, its owner, its shipment or its request wins over everything", () => {
