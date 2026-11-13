@@ -16,6 +16,7 @@ PostgreSQL on Supabase (EU region, owner decision R-01), accessed with **Prisma 
 | `shipment_events` | Milestone code, location, time, EN/FR notes, `public` flag | Non-public events are internal working notes |
 | `documents` | Metadata for private files in the `customer-documents` bucket | `retention_until` stays NULL and is not writable by API roles; retention is computed from the shipment's `completed_at` or the request's `closed_at` ([DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md)) |
 | `legal_holds` | Append-only holds on a shipment, quote request or document; suspend retention deletion | Placed and released only by admins through `admin_place_legal_hold()` / `admin_release_legal_hold()`, audited; staff read |
+| `retention_reports` | One row per retention run: document ids, references, rule and outcome (never file names) | Staff read only; written and pruned (365 days) by the server; rows are never updated. Documents being deleted carry `deletion_state` (`pending`, `quarantined`) and `purge_after` |
 | `audit_log` | Append-only change history | Written only by triggers/definer functions |
 | `rate_limits` | Fixed-window counters | **Why:** serverless instances do not share memory; keys are hashed |
 | `email_deliveries` | Transactional email log | **Why:** report "sent" only when the provider accepted, and make retries idempotent |

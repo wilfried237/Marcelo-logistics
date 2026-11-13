@@ -279,7 +279,13 @@ Technical decisions (stack, database, auth, hosting, email provider, testing) ar
   - re-uploading never resets the clock;
   - documents of active shipments are never eligible;
   - legal holds suspend deletion until released. Only admins place and release holds; every placement and release is audited with the admin, the time and the reason. Staff can view holds.
-- **Implemented on `feat/document-retention`, not deployed or activated:** see [DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md). The policy stays `approved: false`, the scheduled job is a dry run, and `RETENTION_EXECUTION_ENABLED` stays unset in production.
+- **Implemented on `feat/document-retention`, not deployed or activated:** see [DOCUMENT-RETENTION.md](./DOCUMENT-RETENTION.md). The policy stays `approved: false`, the scheduled job is a dry run, and `RETENTION_EXECUTION_ENABLED` stays unset in production. Since the pre-Preview review, deletion goes through a committed "pending" state and a 30-day private quarantine (restorable) before any file is removed for good; every run is saved as a staff-visible report; staff can run a read-only storage check.
+- **Owner decisions from the pre-Preview review (2026-11-13), not implemented:**
+  - **I1, uploads to old records:** a file uploaded to a record already past its period is eligible straight away. Recommendation: reject such uploads.
+  - **I5, quote closure date:** `closed_at` is cleared when an expired request is reopened, and keeps the earlier date when an expired request is later cancelled. Recommendation: keep `closed_at` and set it to the latest closure, including a formal cancellation after expiry.
+  - **C2, backups:** no production backup of the database or the files has been made or rehearsed, and Supabase database backups never include Storage files. Affordable options and the minimum restore rehearsal are in DOCUMENT-RETENTION.md. No paid service has been configured.
+  - **C3, hosting:** Vercel Hobby is kept for now (owner decision, 2026-11-13). Hobby is for personal or non-commercial use only (Vercel Terms, section 4); crons run daily with per-hour precision; functions stop at 300 s.
+  - **Technical defaults to confirm:** quarantine grace period 30 days; run reports kept 365 days (`retentionOperations` in `config/retention.ts`). Both only ever delay a deletion.
 - **Still unresolved (no period has been invented; these documents are never deleted):**
   - cancelled shipments;
   - documents not associated with a shipment or quote request;
