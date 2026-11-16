@@ -31,7 +31,7 @@ const CALLABLE: Record<string, Access> = {
   "app_is_staff()": "authenticated",
   "app_owns_customer(p_customer_id uuid)": "authenticated",
   "app_quote_line_amount(p_kind quote_line_kind, p_quantity numeric, p_unit bigint)": "authenticated",
-  "app_quote_lines_total(p_quote_id uuid)": "authenticated",
+  "app_quote_lines_total(p_quote_id uuid)": "server", // server-only since 20261116000100 (Gate 2H)
   "app_quote_transition_allowed(p_from quote_status, p_to quote_status)": "authenticated",
   "app_shipment_transition_allowed(p_from shipment_status, p_to shipment_status)": "authenticated",
   "customer_respond_to_quote(p_quote_request_id uuid, p_accept boolean)": "authenticated",
@@ -174,8 +174,9 @@ describe("function EXECUTE privileges: complete allow-list", () => {
     expect((await t.client.query("select 1 from pg_proc where proname = 'zz_fp_default_probe'")).rows).toHaveLength(0);
   });
 
-  it("re-running the migration changes nothing", async () => {
-    await t.client.exec(readFileSync("prisma/migrations/20261116000000_function_execute_privileges/migration.sql", "utf8"));
+  it("re-running the privilege migrations (in order) changes nothing", async () => {
+    // 20261116000100 (Gate 2H) narrows a grant that 20261116000000 makes, so they are re-run in order.
+    for (const m of ["20261116000000_function_execute_privileges", "20261116000100_quote_total_server_only"]) await t.client.exec(readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8"));
     expect(await catalog()).toEqual(fns);
   });
 });
