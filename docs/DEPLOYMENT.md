@@ -133,6 +133,7 @@ select count(*) from pg_stat_activity where datname = current_database() and xac
 - **Accepted release risk:** the owner explicitly accepts proceeding with the first production deployment without a manual backup.
 - **Not verified:** whether the Supabase dashboard holds an automatic backup, and its time, depends on the plan; it was not checked.
 - **Revisit** before the site handles real customer information, and before any later significant database change: from then on, take the backup below before every production migration.
+- **Update (2026-11-16):** before the document-retention release, a verified production backup was made (database dump and Storage manifest, Gate 2B). It was restored successfully in a local rehearsal (Gate 2C, procedure below). Both are kept on encrypted, offline storage, not in this repository.
 
 ### Backup procedure (for future use)
 Supabase's documented three-file backup, from a trusted machine, with the **session pooler** connection (port 5432). The connection string is a secret: do not paste it into shared shells or logs.
@@ -144,11 +145,88 @@ npx supabase db dump --db-url "$DIRECT_URL" -f data.sql --data-only --use-copy
 - `roles.sql`: custom roles only (no passwords; Supabase's built-in roles are excluded).
 - `schema.sql`: the project's schemas (`public`: tables, functions, triggers, policies, grants); Supabase-managed schemas (`auth`, `storage`, …) are excluded because the platform recreates them.
 - `data.sql`: the data of all schemas, including `public` (with `_prisma_migrations`), `auth` (users) and `storage` (metadata only), as `COPY` statements.
-- **Not included:** files in Storage, Auth/SMTP/template settings, Vault secrets, Edge Functions.
+- **Not included:** files in Storage, Auth/SMTP/template settings, Vault secrets, Edge Functions. Also not included: triggers that the application defines **on `auth.users`** (the `auth` schema is excluded; see step 5 of the restore procedure below). The three files are therefore **not a complete Supabase project backup**: Storage objects need their own backup (list every bucket and object, download each object, record a manifest with sizes and SHA-256), and the dashboard settings must be recorded separately.
 - Before the dump: Supabase → Database → Backups, note the newest scheduled backup (time, status) and the PITR window if the plan has one.
 - After the dump: check the three files are non-empty, record their SHA-256 sums, keep them offline, encrypted and access-restricted; never commit them.
-- **Restore** only into a new or empty project, never over production:
-  `psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command 'SET session_replication_role = replica' --file data.sql --dbname "<target connection>"`. A restore replaces everything written after the backup.
+- **Restore** only into a new or empty environment, never over production. A restore replaces everything written after the backup. Follow the restore procedure below; the single `psql` command previously given here is **not sufficient on its own** (rehearsal 2026-11-16).
+
+### Restore procedure (rehearsed locally on 2026-11-16, Gate 2C)
+**What was tested:**
+- **Backup:** the production backup of 2026-11-16 (Gate 2B), taken before the document-retention release. Production was on 6 migrations; the repository was at commit `3b6f660`.
+- **Target:** restored into a **disposable local** environment: Supabase Postgres 17.11, Auth v2.197.0, Storage v1.84.19, database on `127.0.0.1` only, no connection to production. It was removed afterwards.
+- **Result:** the database was reproduced exactly; see "Verification" below.
+- **Not tested:** a restore into a **hosted** Supabase project. The steps below are what worked locally; anything marked *untested* must be checked before relying on it.
+
+Keep the backup files on the encrypted volume and stream them into the target. Never copy them to an unencrypted location.
+
+1. **Check the backup.** Verify every file against `SHA256SUMS` and stop on any mismatch. Read the backup's README, reference counts and Storage manifest.
+2. **Prepare an empty target with the Supabase-managed schemas.**
+   - `schema.sql` creates foreign keys to `auth.users`, and `data.sql` loads rows into `auth` and `storage` tables, so those schemas must exist before the restore.
+   - Locally, the Supabase Auth and Storage services were started once against the empty database so they created their own schemas. A new hosted project should already have them (*untested*).
+   - **Storage version compatibility:**
+     - Production ran a newer Storage version than the local image. Two production tables, `storage.bucket_lifecycle_states` and `storage.lifecycle_abandoned_artifacts`, did not exist locally.
+     - Both were **empty** in the backup. Their empty `COPY` blocks were left out of the restore stream; the filter refused to skip any block that contained rows.
+     - Before any restore, compare every table and column in the `COPY` statements of `data.sql` with the target. Never discard a block that contains data: use a target with a matching Storage version instead.
+3. **Align default privileges before loading the schema (required).**
+   - **Why:** the production security model removes the default grants that Supabase gives `anon` and `authenticated` on new objects in `public` (repository: `prisma/migrations/20261029000001_security_model/migration.sql`). That *removal* is a default-privilege setting, which the dump cannot record.
+   - **What goes wrong without this step:** the restored objects receive the target's defaults. In the rehearsal, `anon` and `authenticated` received `GRANT ALL` on 15 tables, 35 functions (`anon`) and 2 sequences: **broader access than in production**.
+   - **Source statements:** the repository statements are
+     ```sql
+     alter default privileges in schema public revoke all on tables from anon, authenticated;
+     alter default privileges in schema public revoke all on sequences from anon, authenticated;
+     alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+     ```
+     They apply to the role that runs them. The restore creates objects as a superuser, so the rehearsal applied them for both roles that can own the restored objects.
+   - **Tested statements**, run in the target only:
+     ```sql
+     alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+     alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+     alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
+     alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated;
+     alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated;
+     alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated;
+     ```
+4. **Load roles, schema and data in one transaction that stops on the first error.**
+   - **Order:** `roles.sql`, then `schema.sql`, then `data.sql`, which itself starts with `SET session_replication_role = replica;`.
+   - **Command:**
+     ```
+     psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --file data.sql --dbname "<target connection>"
+     ```
+     In the rehearsal the three files were streamed into `psql` in that order, with the same options.
+   - **Superuser context:**
+     - The first attempt as the `postgres` role **failed and rolled back completely**: `roles.sql` changes a setting on the reserved `supabase_admin` role (`ALTER ROLE "supabase_admin" SET "statement_timeout" TO '0'`), which only a superuser may do.
+     - The restore succeeded as the disposable environment's **local superuser**.
+     - Check which privileges the target allows before starting. On a hosted project the `postgres` role is not a superuser, so this statement would be refused there (*untested*: decide how to handle it before a hosted restore).
+     - Never use production credentials for a restore, and never change production roles to make one work.
+   - **Errors:** do not continue past any error.
+5. **Recreate the triggers on `auth.users` after the restore (required).**
+   - **Why:** the schema dump excludes the `auth` schema, so the two triggers the application places on `auth.users` are not in the backup. Their functions (`public.app_handle_new_user`, `public.app_handle_user_email_change`) are restored.
+   - **What they do:**
+     - `app_on_auth_user_created` creates the profile and customer records for every new or invited user. Without it, sign-ups and staff invitations produce users without a profile.
+     - `app_on_auth_user_email_changed` keeps the customer's email in step with the login email.
+   - **Statements:** the exact repository statements, from the same migration, run in the target only:
+     ```sql
+     create trigger app_on_auth_user_created after insert on auth.users for each row execute function public.app_handle_new_user();
+     create trigger app_on_auth_user_email_changed after update of email on auth.users for each row execute function public.app_handle_user_email_change();
+     ```
+6. **Restore the Storage files.** Upload the backed-up objects to the bucket from their own backup, then verify them against the manifest. The 2026-11-16 backup had **0 objects** (private bucket `customer-documents`), so this step was not exercised.
+7. **Verify** (below) before pointing anything at the restored database.
+
+**Verification (a successful SQL import alone is not proof of a successful restore).** The rehearsal checked:
+- the SHA-256 of every backup file, before and after;
+- a **schema re-dump** of the restored database with the same `supabase db dump` flags, compared statement by statement with `schema.sql`. Result: 717 of 717 identical, covering tables, columns, constraints, indexes, sequences, functions, triggers, policies, RLS settings, grants and default privileges;
+- a **data re-dump**, compared block by block with `data.sql`. Result: 48 of 48 restorable blocks identical in rows and columns, and sequence positions identical;
+- row counts and data checksums for every `public` table against the reference recorded from production at backup time. Result: 15 of 15 matching;
+- RLS flags (only `_prisma_migrations` has RLS off, as in production), 28 policies, 36 functions, 34 triggers on `public` tables, and 2 sequences.
+
+  The rehearsal's `verification.txt` shows "sequences: restored 2, backup 1" as FAIL. This is a counting slip in the check: the backup also has 2 sequences, one declared through an identity column (`SEQUENCE NAME`).
+- Auth users and identities: 3 and 3, matching production. Both `auth.users` triggers present after step 5;
+- Storage: the bucket exists, is private, and has 0 objects, as in production and the manifest;
+- `_prisma_migrations`: the same 6 entries in the same order, all finished, with checksums identical to the repository files;
+- foreign-key integrity: all 18 foreign keys checked, 0 orphan rows. This is needed because `session_replication_role = replica` skips foreign-key checks during the load;
+- access as the API roles: `anon` is refused on tables, a signed-in user with no records sees no rows, and protected columns cannot be updated.
+
+The rehearsal results (counts and checksums only, no row contents) are kept with the backup on the encrypted volume.
 
 ### Apply (choose one; both need approval)
 - **A. With the deployment** (current design): merge to `master` → the Vercel production build runs `next build`, then `prisma migrate deploy`, then the deployment is promoted. If the migration fails, the build fails and the previous deployment stays live.
@@ -172,7 +250,7 @@ Then: bootstrap the first administrator (production has no accounts), the smoke 
 1. **Migration failed:** nothing was applied by the failed file. Fix the cause, run `npx prisma migrate resolve --rolled-back 20261104000000_backend_mvp` (or the failed one) against production (needs approval), then deploy again. Tested: the redeploy completes and the schema equals a clean upgrade.
 2. **Migration fine, new application faulty:** Vercel → Deployments → previous production deployment → **Instant Rollback**. Keep the schema (the previous version runs on it). While the old version runs, the database still queues emails that nobody sends; before re-deploying the new version, decide whether they should still go out, otherwise close them: `update public.email_deliveries set status = 'SKIPPED', error = 'held during rollback' where status = 'PENDING' and created_at < now() - interval '1 hour';`
 3. **Schema must be removed** (last resort): export the new tables first (`npx supabase db dump --db-url "$DIRECT_URL" --data-only -f mvp-data.sql`), roll the application back (step 2), then run `docs/runbooks/backend-mvp-rollback.sql`. Tested: it restores the exact pre-upgrade schema (columns, constraints, indexes, triggers, functions, policies, grants, RLS).
-4. **Data damaged:** restore a backup (Supabase restore or the dumps). **For the first release no manual backup exists** (see "Backup status"); only an automatic dashboard backup could help, and its existence was not verified.
+4. **Data damaged:** restore a backup (Supabase restore or the dumps), following the [restore procedure](#restore-procedure-rehearsed-locally-on-2026-11-16-gate-2c), including its required default-privilege and `auth.users` trigger steps. **For the first release no manual backup existed** (see "Backup status"); a verified backup exists from 2026-11-16, taken before the document-retention release.
 
 **Limitations:**
 - **Vercel Instant Rollback reverts the application only, never the database.** After a rollback the previous version (`a3b9a9f`) runs on the **new** schema. This is supported: its own test suite passed against the new schema (83 of 86; the 3 failures assert the old schema's shape, not behaviour). Differences while it runs: shipments can no longer move out of Delivered/Cancelled; the database queues notification emails that the old version never sends (see step 2).
