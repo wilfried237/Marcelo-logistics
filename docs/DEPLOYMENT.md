@@ -186,6 +186,7 @@ Keep the backup files on the encrypted volume and stream them into the target. N
      alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated;
      alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated;
      ```
+   - The `supabase_admin` defaults are platform-owned: record them before this step and put them back after the load. See "After a restore", point 3.
 4. **Load roles, schema and data in one transaction that stops on the first error.**
    - **Order:** `roles.sql`, then `schema.sql`, then `data.sql`, which itself starts with `SET session_replication_role = replica;`.
    - **Command:**
@@ -227,6 +228,65 @@ Keep the backup files on the encrypted volume and stream them into the target. N
 - access as the API roles: `anon` is refused on tables, a signed-in user with no records sees no rows, and protected columns cannot be updated.
 
 The rehearsal results (counts and checksums only, no row contents) are kept with the backup on the encrypted volume.
+
+### After a restore: migrations, default privileges and effective grants (verified locally 2026-11-16, Gates 2G and 2H)
+Also tested locally only: never against a hosted project.
+
+**1. A pre-release backup needs the pending migrations, in order.**
+- The 2026-11-16 backup predates the document-retention release, so its `_prisma_migrations` holds the first 6 migrations only.
+- After steps 1–7, apply the pending migrations with the repository's tooling, with the target set explicitly and confirmed to be the restore target (never a variable that could point at production): `DIRECT_URL=<restore target> node scripts/db-migrate.mjs`. The order is:
+  1. `20261113000000_document_retention`
+  2. `20261113000100_retention_deletion_safety`
+  3. `20261116000000_function_execute_privileges`
+  4. `20261116000100_quote_total_server_only`
+- Then check:
+  - `prisma migrate status` reports the schema up to date;
+  - `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma` has no statement for `public`. Its `auth` statements are expected: Supabase-managed tables that Prisma does not model;
+  - the restored rows are unchanged.
+- **What was tested:**
+  - Gate 2G applied migrations 1–3 to the restored copy: all applied, re-running them changed nothing, the backfills touched 0 rows, and all 74 restored rows (plus 3 Auth users and identities) were unchanged.
+  - Migration 4 (Gate 2H) was tested on fresh disposable databases built from all migrations, not on the restored copy.
+
+**2. Global default for functions created by `postgres` (owner-only).**
+- **Where it comes from:** migration `20261116000000` sets it (`alter default privileges for role postgres revoke execute on functions from public;`). It closes PostgreSQL's built-in `PUBLIC EXECUTE` on new functions, which a per-schema statement cannot do.
+- **Check after every restore:**
+  ```sql
+  select defaclacl from pg_default_acl where defaclrole = 'postgres'::regrole and defaclnamespace = 0 and defaclobjtype = 'f'; -- {postgres=X/postgres}
+  ```
+- **For a pre-release backup**, the value comes from the migration in point 1.
+- **A backup taken after that migration keeps it:** in Gate 2G, both the CLI schema dump and a plain `pg_dump` of the migrated database contained `ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" REVOKE ALL ON FUNCTIONS FROM PUBLIC;`. This matters because Prisma does not re-run a migration already recorded in a restored `_prisma_migrations`.
+
+**3. `supabase_admin` defaults are platform-owned: restore them after the load.**
+- **What they are:** Supabase gives `supabase_admin` per-schema defaults in `public` that grant `anon` and `authenticated` on objects it creates. For functions, the production value is `{postgres=X, anon=X, authenticated=X, service_role=X}` (Gate 2E evidence). It was identical in the local image.
+- **Step 3 removes them for the load only,** because the restore creates objects as a superuser. Put them back afterwards so the target matches production; never change them on production.
+- **Statements run in Gate 2G,** in the target only, generated from the defaults recorded before step 3:
+  ```sql
+  alter default privileges for role supabase_admin in schema public grant all on tables to anon, authenticated;
+  alter default privileges for role supabase_admin in schema public grant all on sequences to anon, authenticated;
+  alter default privileges for role supabase_admin in schema public grant execute on functions to anon, authenticated;
+  ```
+  Afterwards, the defaults were identical to the target's state before step 3.
+- **Not compared with production:** the table and sequence defaults; only the function default was.
+- **Limitation:** `postgres` cannot change these platform defaults. No application function may be owned by `supabase_admin`; `tests/db/function-privileges.test.ts` fails if one is.
+
+**4. Effective function grants: check after the migrations.**
+- **The authoritative allow-list** is `tests/db/function-privileges.test.ts`.
+- **On the restored database, check:**
+  ```sql
+  -- expected: 0
+  select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0);
+  -- expected: public_track_shipment only
+  select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute');
+  -- expected: the 12 functions listed below
+  select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') order by 1;
+  -- expected: 0
+  select count(*) from pg_proc where pronamespace = 'public'::regnamespace and pg_get_userbyid(proowner) <> 'postgres';
+  ```
+- **The 12 functions for `authenticated`:** `admin_place_legal_hold`, `admin_release_legal_hold`, `admin_set_user_role`, `app_current_role`, `app_is_admin`, `app_is_staff`, `app_owns_customer`, `app_quote_line_amount`, `app_quote_transition_allowed`, `app_shipment_transition_allowed`, `customer_respond_to_quote`, `public_track_shipment`.
+- **Server-only** (no `PUBLIC`, `anon` or `authenticated` access): `app_enqueue_email`, `app_link_respond_to_quote`, `app_quote_lines_total`, `app_expire_quotes`, `app_rate_limit_hit`, `app_retention_lock`, and every trigger function.
+- **`app_enforce_quote_rules`** runs as its owner (`SECURITY DEFINER`, `search_path=""`).
+- **Behaviour check:** through the Data API, a signed-in customer must be refused on `app_enqueue_email`, `app_link_respond_to_quote` and `app_quote_lines_total`, and `anon` must still reach `public_track_shipment` (`tests/supabase/auth-and-rls.test.ts`, `tests/supabase/quote-total-access.test.ts`).
 
 ### Apply (choose one; both need approval)
 - **A. With the deployment** (current design): merge to `master` → the Vercel production build runs `next build`, then `prisma migrate deploy`, then the deployment is promoted. If the migration fails, the build fails and the previous deployment stays live.
