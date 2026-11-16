@@ -261,6 +261,37 @@ describe("Row Level Security through the real PostgREST API", () => {
     const rateLimit = await anonClient().rpc("app_rate_limit_hit", { p_key: "x", p_window_seconds: 60, p_max: 1 });
     expect(rateLimit.error).not.toBeNull();
   });
+
+  it("function EXECUTE allow-list (security review Gate 2E): only public tracking for anon, helpers for signed-in users, nothing for PUBLIC", async () => {
+    // Effective privileges in this database (the complete per-function list is in tests/db/function-privileges.test.ts).
+    const [grants] = await sql<{ public_n: number; anon: string[]; global_default: string | null }>(`
+      select (select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace
+                and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')) as public_n,
+             (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')) as anon,
+             (select defaclacl::text from pg_default_acl where defaclrole = 'postgres'::regrole and defaclnamespace = 0 and defaclobjtype = 'f') as global_default`);
+    expect(grants).toEqual({ public_n: 0, anon: ["public_track_shipment"], global_default: "{postgres=X/postgres}" });
+
+    // Through the real Data API: the two Gate 2E findings are refused for anon and for a signed-in customer.
+    const key = `gate2f-probe-${randomUUID()}`;
+    const enqueue = { p_template: "staff_contact", p_audience: "staff", p_entity: "contact_enquiries", p_entity_id: randomUUID(), p_key: key, p_recipient: "attacker@example.test", p_locale: "en", p_payload: {} };
+    const customer = await createUser("customer", "rpc");
+    const signedIn = await signIn(customer.email);
+    for (const client of [anonClient(), signedIn]) {
+      expect((await client.rpc("app_enqueue_email", enqueue)).error).not.toBeNull();
+      expect((await client.rpc("app_link_respond_to_quote", { p_quote_request_id: randomUUID(), p_accept: true })).error).not.toBeNull();
+    }
+    expect(await sql("select 1 from public.email_deliveries where idempotency_key = $1", [key])).toHaveLength(0);
+
+    // Helpers: refused for anon, available to signed-in users (used by staff through the database triggers).
+    for (const [fn, args] of [
+      ["app_shipment_transition_allowed", { p_from: "BOOKED", p_to: "IN_TRANSIT" }],
+      ["app_quote_line_amount", { p_kind: "charge", p_quantity: 2, p_unit: 1500 }],
+    ] as const) {
+      expect((await anonClient().rpc(fn, args)).error, `${fn} as anon`).not.toBeNull();
+      expect((await signedIn.rpc(fn, args)).error, `${fn} signed in`).toBeNull();
+    }
+    expect((await anonClient().rpc("app_quote_lines_total", { p_quote_id: randomUUID() })).error).not.toBeNull();
+  });
 });
 
 describe("Storage (private bucket)", () => {
