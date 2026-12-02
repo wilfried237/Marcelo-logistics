@@ -40,6 +40,7 @@ function LocaleSwitch({ onNavigate, tone = "dark" }: { onNavigate?: () => void; 
       {routing.locales.map((code) => (
         <Link
           key={code}
+          prefetch={false}
           href={pathname}
           locale={code}
           onClick={onNavigate}
@@ -94,7 +95,7 @@ function NavMenu({ label, links, active }: { label: string; links: MenuLink[]; a
         <ul className="py-2">
           {links.map((link) => (
             <li key={link.href}>
-              <Link href={link.href} onClick={() => setOpen(false)} className="block px-5 py-3 hover:bg-secondary focus-visible:bg-secondary">
+              <Link href={link.href} prefetch={false} onClick={() => setOpen(false)} className="block px-5 py-3 hover:bg-secondary focus-visible:bg-secondary">
                 <span className="block font-semibold text-foreground">{link.label}</span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">{link.description}</span>
               </Link>
@@ -112,6 +113,7 @@ function TopLink({ href, children }: { href: string; children: React.ReactNode }
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-current={active ? "page" : undefined}
       className={`flex h-[72px] items-center border-b-[3px] px-3 text-[15px] font-semibold hover:text-primary ${active ? "border-brand text-foreground" : "border-transparent text-foreground/80"}`}
     >
@@ -141,14 +143,14 @@ export function SiteHeader({ showAccount = false }: { showAccount?: boolean }) {
         <div className="mx-auto flex h-10 max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
           <p className="hidden text-sm text-ink-muted sm:block">{th("corridor")}</p>
           <nav aria-label={th("utilityNav")} className="ml-auto flex items-center gap-1 text-sm">
-            <Link href="/faq" className="hidden rounded px-2 py-1 text-ink-muted hover:text-ink-foreground md:block">
-              {th("help")}
+            <Link href="/faq" prefetch={false} className="hidden rounded px-2 py-1 text-ink-muted hover:text-ink-foreground md:block">
+              {t2("faq")}
             </Link>
-            <Link href="/contact" className="hidden rounded px-2 py-1 text-ink-muted hover:text-ink-foreground md:block">
+            <Link href="/contact" prefetch={false} className="hidden rounded px-2 py-1 text-ink-muted hover:text-ink-foreground md:block">
               {t("contact")}
             </Link>
             {showAccount && (
-              <Link href="/login" className="whitespace-nowrap rounded px-2 py-1 text-ink-muted hover:text-ink-foreground">
+              <Link href="/login" prefetch={false} className="whitespace-nowrap rounded px-2 py-1 text-ink-muted hover:text-ink-foreground">
                 {t2("account")}
               </Link>
             )}
@@ -160,7 +162,7 @@ export function SiteHeader({ showAccount = false }: { showAccount?: boolean }) {
 
       {/* Main bar */}
       <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-6 px-4 md:px-6">
-        <Link href="/" className="flex shrink-0 items-center rounded-sm">
+        <Link href="/" prefetch={false} className="flex shrink-0 items-center rounded-sm">
           <Logo priority className="h-11 w-auto sm:h-[3.25rem]" />
         </Link>
 
@@ -172,17 +174,14 @@ export function SiteHeader({ showAccount = false }: { showAccount?: boolean }) {
         </nav>
 
         <div className="ml-auto hidden items-center gap-2 lg:flex">
-          <Button asChild variant="outline">
-            <Link href="/track">{t("track")}</Link>
-          </Button>
           <Button asChild>
-            <Link href="/quote">{t("quote")}</Link>
+            <Link href="/quote" prefetch={false}>{t("quote")}</Link>
           </Button>
         </div>
 
         <div className="ml-auto flex items-center gap-2 lg:hidden">
           <Button asChild size="sm" className="hidden whitespace-nowrap sm:inline-flex">
-            <Link href="/quote">{t("quote")}</Link>
+            <Link href="/quote" prefetch={false}>{t("quote")}</Link>
           </Button>
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
@@ -198,22 +197,22 @@ export function SiteHeader({ showAccount = false }: { showAccount?: boolean }) {
               </SheetHeader>
               <div className="border-b p-4">
                 <Button asChild className="w-full">
-                  <Link href="/quote" onClick={close}>
+                  <Link href="/quote" prefetch={false} onClick={close}>
                     {t("quote")}
                   </Link>
                 </Button>
               </div>
               <nav aria-label={th("mainNav")} className="flex flex-col">
                 <MobileGroup label={th("send")} links={send} onNavigate={close} />
-                <Link href="/track" onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
+                <Link href="/track" prefetch={false} onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
                   {t("track")}
                 </Link>
                 <MobileGroup label={th("help")} links={help} onNavigate={close} />
-                <Link href="/about" onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
+                <Link href="/about" prefetch={false} onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
                   {t2("about")}
                 </Link>
                 {showAccount && (
-                  <Link href="/login" onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
+                  <Link href="/login" prefetch={false} onClick={close} className="border-b px-4 py-4 font-semibold hover:bg-secondary">
                     {t2("account")}
                   </Link>
                 )}
@@ -239,7 +238,7 @@ function MobileGroup({ label, links, onNavigate }: { label: string; links: MenuL
       <ul className="pb-2">
         {links.map((link) => (
           <li key={link.href}>
-            <Link href={link.href} onClick={onNavigate} className="block px-6 py-2.5 hover:bg-secondary">
+            <Link href={link.href} prefetch={false} onClick={onNavigate} className="block px-6 py-2.5 hover:bg-secondary">
               <span className="block font-medium">{link.label}</span>
               <span className="block text-sm text-muted-foreground">{link.description}</span>
             </Link>

@@ -21,12 +21,14 @@
   },
   "home": {
     "hero": {
-      "title": "Air and sea freight between Ireland and Cameroon",
-      "subtitle": "Parcels, barrels, vehicles, containers and commercial goods in both directions, with customs clearance, storage and online-shopping forwarding when you need them. Tell us what you are sending and we will prepare a quote for your shipment.",
+      "title": "Shipping between Ireland and Cameroon",
+      "subtitle": "Barrels, parcels, vehicles and commercial goods, by air or sea, in both directions.",
       "quoteCta": "Request a quote",
       "trackCta": "Track a shipment",
-      "eyebrow": "Lucan, Ireland · Douala, Cameroon",
-      "secondaryCta": "How it works"
+      "secondaryCta": "How it works",
+      "factPlaces": "Lucan, Ireland and Douala, Cameroon",
+      "factDepartures": "Express departures every month, each way",
+      "factPayment": "Nothing is paid online"
     },
     "services": {
       "heading": "Our services",

@@ -21,12 +21,14 @@
   },
   "home": {
     "hero": {
-      "title": "Fret aérien et maritime entre l’Irlande et le Cameroun",
-      "subtitle": "Colis, fûts, véhicules, conteneurs et marchandises commerciales dans les deux sens, avec dédouanement, entreposage et réexpédition de vos achats en ligne si besoin. Dites-nous ce que vous envoyez : nous préparons un devis adapté à votre envoi.",
+      "title": "Vos envois entre l’Irlande et le Cameroun",
+      "subtitle": "Fûts, colis, véhicules et marchandises commerciales, par avion ou par bateau, dans les deux sens.",
       "quoteCta": "Demander un devis",
       "trackCta": "Suivre un envoi",
-      "eyebrow": "Lucan, Irlande · Douala, Cameroun",
-      "secondaryCta": "Comment ça marche"
+      "secondaryCta": "Comment ça marche",
+      "factPlaces": "Lucan, en Irlande, et Douala, au Cameroun",
+      "factDepartures": "Départs express chaque mois, dans les deux sens",
+      "factPayment": "Aucun paiement en ligne"
     },
     "services": {
       "heading": "Nos services",

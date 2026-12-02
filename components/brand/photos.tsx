@@ -11,7 +11,8 @@ import portPanorama from "@/public/images/photography/port-sea-panorama.webp";
  * required but given). Sources, licences and where each photo is used are listed
  * in docs/ASSET-CREDITS.md. Photos show the industry, never Marchelo's own staff,
  * vehicles or premises; none shows a prominent third-party logo.
- * Static imports give width/height, a blur placeholder and AVIF/WebP output.
+ * Static imports give width/height (so the browser reserves space) and a blur
+ * placeholder. The optimiser serves resized WebP only; AVIF is not configured.
  */
 export type PhotoCredit = { name: string; href: string };
 

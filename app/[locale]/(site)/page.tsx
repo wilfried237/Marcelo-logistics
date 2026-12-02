@@ -32,43 +32,50 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
   return (
     <>
       <section className="bg-ink text-ink-foreground">
-        <div className="mx-auto grid max-w-7xl lg:grid-cols-2">
-          <div className="order-2 px-4 pt-10 pb-20 md:px-6 md:pt-14 lg:order-1 lg:py-20 lg:pr-12">
-            <p className="text-sm font-medium text-brand">{t("hero.eyebrow")}</p>
-            <h1 className="mt-4 text-4xl font-bold tracking-tight md:text-5xl">{t("hero.title")}</h1>
-            <p className="mt-5 max-w-xl text-lg text-ink-muted">{t("hero.subtitle")}</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link href="/quote">{t("hero.quoteCta")}</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="border-ink-foreground/50 bg-transparent text-ink-foreground hover:bg-ink-foreground/10 hover:text-ink-foreground">
-                <Link href="/services">{t("services.viewAll")}</Link>
-              </Button>
+        <div className="mx-auto grid max-w-7xl lg:grid-cols-12 lg:items-center">
+          <div className="px-4 pt-10 pb-10 md:px-6 md:pt-14 md:pb-14 lg:col-span-5 lg:py-24 lg:pr-10">
+            <div className="max-w-xl">
+              <h1 className="text-4xl font-bold tracking-tight md:text-5xl">{t("hero.title")}</h1>
+              <p className="mt-5 text-lg text-ink-muted">{t("hero.subtitle")}</p>
+              <div className="mt-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
+                <Button asChild size="lg">
+                  <Link href="/quote" prefetch={false}>
+                    {t("hero.quoteCta")}
+                  </Link>
+                </Button>
+                <a href="#track" className="font-semibold text-ink-foreground underline underline-offset-4 hover:text-brand">
+                  {t("hero.trackCta")}
+                </a>
+              </div>
+              <ul className="mt-10 flex flex-col gap-2 border-t border-ink-foreground/15 pt-6 text-sm text-ink-muted sm:flex-row sm:flex-wrap sm:gap-x-6">
+                <li>{t("hero.factPlaces")}</li>
+                <li>{t("hero.factDepartures")}</li>
+                <li>{t("hero.factPayment")}</li>
+              </ul>
             </div>
           </div>
+          {/* The ship sits centred in the frame, so a centred crop keeps it whole at every ratio. */}
           <Photo
             src={PHOTOS.containerShip.src}
             alt={media(PHOTOS.containerShip.altKey)}
-            sizes="(min-width: 1024px) 50vw, 100vw"
+            sizes="(min-width: 1024px) 58vw, 100vw"
             priority
-            className="order-1 rounded-none bg-ink lg:order-2"
-            imageClassName="aspect-[16/10] h-full lg:aspect-auto"
+            className="rounded-none bg-ink lg:col-span-7"
+            imageClassName="aspect-video object-center sm:aspect-[21/9] lg:aspect-[4/3]"
           />
         </div>
       </section>
 
       {/* Tracking: the most frequent task for existing customers. */}
-      <section aria-labelledby="track-heading" className="relative z-10 mx-auto -mt-10 max-w-7xl px-4 md:px-6">
-        <div className="border-t-4 border-brand bg-card p-6 shadow-xl md:p-8">
-          <div className="grid gap-4 lg:grid-cols-[1fr_2fr] lg:items-center">
-            <div>
-              <h2 id="track-heading" className="text-2xl font-bold tracking-tight">
-                {t("hero.trackCta")}
-              </h2>
-              <p className="mt-1 text-muted-foreground">{t("trackIntro")}</p>
-            </div>
-            <TrackSearch locale={locale} />
+      <section id="track" aria-labelledby="track-heading" className="scroll-mt-28 border-b bg-secondary">
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 md:px-6 md:py-12 lg:grid-cols-[1fr_2fr] lg:items-center">
+          <div>
+            <h2 id="track-heading" className="text-2xl font-bold tracking-tight">
+              {t("hero.trackCta")}
+            </h2>
+            <p className="mt-1 text-muted-foreground">{t("trackIntro")}</p>
           </div>
+          <TrackSearch locale={locale} />
         </div>
       </section>
 
@@ -80,7 +87,7 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
           <p className="mt-3 text-muted-foreground">{t("services.intro")}</p>
         </div>
         <ServiceGrid className="mt-10" />
-        <Link href="/services" className="mt-8 inline-block font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href="/services" prefetch={false} className="mt-8 inline-block font-semibold text-primary underline-offset-4 hover:underline">
           {t("services.viewAll")}
         </Link>
       </section>
@@ -121,14 +128,9 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
             </li>
           ))}
         </ol>
-        <div className="mt-10 flex flex-wrap gap-3">
-          <Button asChild>
-            <Link href="/quote">{t("hero.quoteCta")}</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/how-it-works">{t("hero.secondaryCta")}</Link>
-          </Button>
-        </div>
+        <Link href="/how-it-works" prefetch={false} className="mt-10 inline-block font-semibold text-primary underline-offset-4 hover:underline">
+          {t("hero.secondaryCta")}
+        </Link>
       </section>
 
       <section aria-labelledby="guide-heading" className="bg-ink text-ink-foreground">
@@ -139,7 +141,7 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
             </h2>
             <p className="mt-3 text-ink-muted">{t("guide.body")}</p>
             <Button asChild size="lg" className="mt-8">
-              <Link href="/shipping-guide">{t("guide.cta")}</Link>
+              <Link href="/shipping-guide" prefetch={false}>{t("guide.cta")}</Link>
             </Button>
           </div>
           <ul className="divide-y divide-ink-foreground/15 border-y border-ink-foreground/15">
@@ -156,14 +158,14 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
         <div>
           <h2 className="text-3xl font-bold tracking-tight">{t("about.heading")}</h2>
           <p className="mt-3 text-muted-foreground">{t("about.body")}</p>
-          <Link href="/about" className="mt-6 inline-block font-semibold text-primary underline-offset-4 hover:underline">
+          <Link href="/about" prefetch={false} className="mt-6 inline-block font-semibold text-primary underline-offset-4 hover:underline">
             {t("about.cta")}
           </Link>
         </div>
         <div>
           <h2 className="text-3xl font-bold tracking-tight">{t("faq.heading")}</h2>
           <div className="mt-6 divide-y border-y">
-            {(["departures", "price", "currency"] as const).map((id) => (
+            {(["price", "currency", "delivery"] as const).map((id) => (
               <details key={id} className="group py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
                   {faq(`items.${id}.q`)}
@@ -172,11 +174,10 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
                   </span>
                 </summary>
                 <p className="mt-3 text-muted-foreground">{faq(`items.${id}.a`)}</p>
-                {id === "departures" && <DepartureSchedule className="mt-4" />}
               </details>
             ))}
           </div>
-          <Link href="/faq" className="mt-6 inline-block font-semibold text-primary underline-offset-4 hover:underline">
+          <Link href="/faq" prefetch={false} className="mt-6 inline-block font-semibold text-primary underline-offset-4 hover:underline">
             {t("faq.more")}
           </Link>
         </div>
@@ -192,10 +193,10 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button asChild size="lg">
-              <Link href="/quote">{t("hero.quoteCta")}</Link>
+              <Link href="/quote" prefetch={false}>{t("hero.quoteCta")}</Link>
             </Button>
             <Button asChild size="lg" variant="outline">
-              <Link href="/contact">{nav("contact")}</Link>
+              <Link href="/contact" prefetch={false}>{nav("contact")}</Link>
             </Button>
           </div>
         </div>
