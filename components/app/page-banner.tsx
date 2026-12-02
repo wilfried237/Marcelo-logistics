@@ -14,7 +14,7 @@ export function PageBanner({ title, description, children }: { title: string; de
         <nav aria-label={t("breadcrumb.label")}>
           <ol className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <li>
-              <Link href="/" className="underline-offset-4 hover:text-foreground hover:underline">
+              <Link prefetch={false} href="/" className="underline-offset-4 hover:text-foreground hover:underline">
                 {t("nav.home")}
               </Link>
             </li>

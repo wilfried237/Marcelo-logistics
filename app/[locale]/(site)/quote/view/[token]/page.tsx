@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getFormatter, getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { getDb } from "@/lib/db/client";
 import { isDatabaseConfigured } from "@/lib/config/env";
 import { getQuoteForLink } from "@/lib/services/cases";
@@ -10,6 +11,7 @@ import { QuoteStatusBadge } from "@/components/app/status-badge";
 import { QuoteBreakdown } from "@/components/app/quote-breakdown";
 import { MessageForm, RespondForm } from "@/components/quote/case-forms";
 import { Link } from "@/i18n/navigation";
+import { clientNamespaces, pickMessages } from "@/lib/i18n/client-messages";
 import { replyLinkAction, respondLinkAction } from "../actions";
 
 // Signed links are personal: never indexed, never cached.
@@ -36,7 +38,7 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ loca
   const canReply = !["CANCELLED", "DECLINED"].includes(view.status);
 
   return (
-    <>
+    <NextIntlClientProvider messages={pickMessages(await getMessages(), clientNamespaces("quoteView"))}>
       <PageBanner title={t("title", { reference: view.reference })} description={t("intro", { name: view.customerName })} />
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 md:px-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-10">
@@ -116,6 +118,6 @@ export default async function QuoteLinkPage({ params }: { params: Promise<{ loca
           <p className="text-xs text-muted-foreground">{t("privateLink")}</p>
         </aside>
       </div>
-    </>
+    </NextIntlClientProvider>
   );
 }

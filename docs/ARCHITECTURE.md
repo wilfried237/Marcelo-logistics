@@ -10,7 +10,9 @@ Next.js 16.4 App Router (Turbopack builds; `proxy.ts` on the Node.js runtime) ·
 Browser ──► proxy.ts (Next.js 16 proxy, formerly middleware; Node.js runtime)
             ├─ per-request CSP nonce (script-src nonce + strict-dynamic; pages render dynamically)
             ├─ next-intl locale routing (pages only; /api, /_next, files excluded)
-            └─ Supabase session refresh (cookies only; no authorisation here)
+            └─ Supabase session refresh (cookies only; no authorisation here), only when a
+               sb-…-auth-token cookie is present AND the path is /{locale}/(portal|admin|dashboard|
+               login|register|forgot-password|reset-password); public pages make no Supabase call
         ──► app/[locale]/
             (site)/   public pages: home, services, quote, track, track/[ref], about, faq, privacy, terms*, contact
             (auth)/   login, register, forgot-password, reset-password  (+ actions.ts)
@@ -24,6 +26,10 @@ Browser ──► proxy.ts (Next.js 16 proxy, formerly middleware; Node.js runti
             cron/expire-quotes, cron/retention   Bearer CRON_SECRET; counts-only logs
 ```
 `*` terms returns 404 until legally approved.
+
+Proxy scope: router prefetch requests are NOT excluded from the matcher, because pages that do not call `setRequestLocale` (e.g. terms) rely on the locale header set by next-intl in the proxy, and a prefetched RSC payload is reused on navigation. Shared link lists (footer, header, area navigation, record lists, service grid) use `prefetch={false}` instead, so each visible link no longer costs a proxy run and a function invocation.
+
+Client messages: the root layout passes only the namespaces public client components use; the auth, portal and admin layouts and the two quote pages wrap their content in a nested `NextIntlClientProvider` with their extra namespaces (`lib/i18n/client-messages.ts`; nested providers replace, not merge, so each list includes the public set). Server components still translate with the full catalogue. `tests/unit/client-messages.test.ts` fails when a client component uses a namespace its provider does not pass.
 
 ## Layers
 | Layer | Location | Responsibility |

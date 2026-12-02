@@ -33,7 +33,7 @@ export function CookieConsent() {
           <h2 className="font-semibold">{t("bannerTitle")}</h2>
           <p className="mt-1 text-muted-foreground">
             {t("bannerBody")}{" "}
-            <Link href="/cookies" className="font-medium text-primary underline underline-offset-2">
+            <Link prefetch={false} href="/cookies" className="font-medium text-primary underline underline-offset-2">
               {t("policyLink")}
             </Link>
           </p>
@@ -123,7 +123,7 @@ function PreferencesForm({ initial, onSave }: { initial: ConsentChoices; onSave:
         </Button>
       </div>
       <p className="mt-4 text-sm">
-        <Link href="/cookies" className="text-primary underline underline-offset-2">
+        <Link prefetch={false} href="/cookies" className="text-primary underline underline-offset-2">
           {t("policyLink")}
         </Link>
       </p>

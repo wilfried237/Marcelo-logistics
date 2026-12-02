@@ -6,6 +6,7 @@ import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
 import { CONSENT_COOKIE, parseConsent } from "@/lib/consent/consent";
+import { clientNamespaces, pickMessages } from "@/lib/i18n/client-messages";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { CookieConsent } from "@/components/consent/cookie-consent";
 import "./globals.css";
@@ -34,7 +35,9 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   // Reading request headers makes every page render per request, which the CSP
   // nonce requires (proxy.ts). Next.js applies the nonce to its scripts.
   await headers();
-  const messages = await getMessages();
+  // Only what the public client components need (lib/i18n/client-messages.ts);
+  // signed-in areas and the quote pages add theirs with a nested provider.
+  const messages = pickMessages(await getMessages(), clientNamespaces("public"));
   // Read on the server so a returning visitor never sees the banner flash.
   const consent = parseConsent((await cookies()).get(CONSENT_COOKIE)?.value);
 

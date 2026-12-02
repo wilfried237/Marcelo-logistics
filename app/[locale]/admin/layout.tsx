@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { isAccountSystemAvailable, requireRole } from "@/lib/auth/session";
 import { AccountsUnavailable } from "@/components/app/auth-card";
 import { AreaShell } from "@/components/app/area-shell";
+import { clientNamespaces, pickMessages } from "@/lib/i18n/client-messages";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -36,8 +38,10 @@ export default async function AdminLayout({ children, params }: { children: Reac
     ...(user.role === "admin" ? [{ href: "/admin/users", label: t("nav.users") }] : []),
   ];
   return (
-    <AreaShell locale={locale} title={t("title")} navLabel={t2("adminNav")} items={items} userLabel={user.email}>
-      {children}
-    </AreaShell>
+    <NextIntlClientProvider messages={pickMessages(await getMessages(), clientNamespaces("admin"))}>
+      <AreaShell locale={locale} title={t("title")} navLabel={t2("adminNav")} items={items} userLabel={user.email}>
+        {children}
+      </AreaShell>
+    </NextIntlClientProvider>
   );
 }

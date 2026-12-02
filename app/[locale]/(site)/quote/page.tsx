@@ -1,4 +1,5 @@
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { ownerConfig } from "@/config/owner";
 import { quoteSubmissionStatus } from "@/lib/config/env";
 import { Alert } from "@/components/app/alert";
@@ -8,6 +9,7 @@ import { ContactChannels } from "@/components/contact/contact-channels";
 import { QuoteWizard } from "@/components/quote/quote-wizard";
 import { isServiceCode } from "@/lib/domain/services";
 import { isSelectableFor } from "@/lib/domain/catalogue";
+import { clientNamespaces, pickMessages } from "@/lib/i18n/client-messages";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -28,7 +30,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const available = quoteSubmissionStatus().available;
 
   return (
-    <>
+    <NextIntlClientProvider messages={pickMessages(await getMessages(), clientNamespaces("quote"))}>
       <PageBanner title={t("hero.title")} description={t("hero.subtitle")} />
       <Container size="narrow" className="py-10 md:py-14">
         {!available && (
@@ -49,6 +51,6 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           />
         </div>
       </Container>
-    </>
+    </NextIntlClientProvider>
   );
 }

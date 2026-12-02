@@ -3,12 +3,14 @@ import createMiddleware from "next-intl/middleware";
 import { routing } from "./i18n/routing";
 import { refreshSupabaseSession } from "./lib/supabase/middleware";
 import { contentSecurityPolicy, createNonce, forwardRequestHeaders } from "./lib/security/headers";
+import { isHttpsDeployment } from "./lib/config/https";
 
 const handleI18nRouting = createMiddleware(routing);
 
 /**
  * Next.js 16 proxy (formerly middleware), Node.js runtime. Runs before every
- * page request: locale routing, session refresh and the per-request CSP.
+ * page request: locale routing, session refresh (signed-in areas only, see
+ * needsSessionRefresh) and the per-request CSP.
  */
 export default async function proxy(request: NextRequest) {
   // Per-request CSP nonce: Next.js reads it from the request's CSP header and
@@ -17,12 +19,13 @@ export default async function proxy(request: NextRequest) {
   const csp = contentSecurityPolicy({
     nonce,
     development: process.env.NODE_ENV === "development",
-    https: process.env.VERCEL === "1",
+    https: isHttpsDeployment(),
     supabaseUrl: process.env.SUPABASE_URL || undefined,
   });
 
   const response = handleI18nRouting(request);
   // Refresh first: it may update the request cookies that pages must see.
+  // Skipped (no network call) unless a session cookie is present on a signed-in area path.
   await refreshSupabaseSession(request, response);
 
   const requestHeaders = new Headers(request.headers);

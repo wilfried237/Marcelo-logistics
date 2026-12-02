@@ -215,7 +215,8 @@ export interface StaffQuoteFilter {
   assigned?: "me" | "unassigned";
 }
 
-export async function listQuoteRequestsForStaff(db: Database, user: AppUser, filter: StaffQuoteFilter = {}) {
+/** `take` caps the rows fetched (1–200, default 200), e.g. for the dashboard preview. */
+export async function listQuoteRequestsForStaff(db: Database, user: AppUser, filter: StaffQuoteFilter = {}, { take = 200 }: { take?: number } = {}) {
   assertStaff(user);
   const q = filter.q?.trim().slice(0, 120);
   const where: Prisma.QuoteRequestWhereInput = {
@@ -236,7 +237,7 @@ export async function listQuoteRequestsForStaff(db: Database, user: AppUser, fil
       where,
       select: { ...requestSummary, assignedTo: true, customer: { select: { name: true, email: true } } },
       orderBy: { createdAt: filter.sort === "oldest" ? "asc" : "desc" },
-      take: 200,
+      take: Math.min(Math.max(Math.trunc(take) || 1, 1), 200),
     }),
   );
   return rows.map(({ customer, ...r }) => ({ ...r, customerName: customer.name, customerEmail: customer.email }));

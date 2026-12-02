@@ -12,6 +12,7 @@ Every variable the application reads, where it is used, and what each environmen
 | `DIRECT_URL` / `POSTGRES_URL_NON_POOLING` | Migrations (Supabase **session pooler**, port 5432; never `db.<ref>.supabase.co`, IPv6-only) | local | not needed | required (migrations run on each production deployment) |
 | `SHADOW_DATABASE_URL` | Local drift checks only (`npm run db:diff`) | local `prisma_shadow` | — | — |
 | `SITE_URL` | Absolute links in emails and auth redirects | `http://localhost:3000` | preview URL | production URL |
+| `APP_HTTPS` | `true` only on an HTTPS-only host **other than Vercel**: enables HSTS, `upgrade-insecure-requests` and Secure session cookies, as `VERCEL=1` does (`lib/config/https.ts`). Set it for both the build (HSTS is a build-time header) and the running server; never on a plain-HTTP host (sign-in would fail) | unset | unset (not needed on Vercel) | unset (not needed on Vercel) |
 | `ENABLE_QUOTE_SUBMISSION` | Public quote form | as needed | after P-01/C-02 | after P-01/C-02 |
 | `ENABLE_TRANSACTIONAL_EMAIL` | Real email sending through Resend | `false` (or the mock, see TESTING) | after C-02 | after C-02 |
 | `RESEND_API_KEY` | Resend API key (server only) | — | after C-02 | after C-02 |

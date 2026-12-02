@@ -37,7 +37,7 @@ function ServiceRow({ service, actions }: { service: ServiceOffering; actions: b
   return (
     <li className="border-b py-5">
       <h4 className="text-lg font-semibold">
-        <Link href={`/services/${service.key}`} className="underline-offset-4 hover:text-primary hover:underline">
+        <Link prefetch={false} href={`/services/${service.key}`} className="underline-offset-4 hover:text-primary hover:underline">
           {t(`services.${service.key}.title`)}
         </Link>
       </h4>
@@ -46,18 +46,18 @@ function ServiceRow({ service, actions }: { service: ServiceOffering; actions: b
         <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           {!confirmed && <span className="font-medium text-accent-foreground">{t("home.services.availability")}</span>}
           {actions && (
-            <Link href={`/services/${service.key}`} className="font-semibold text-primary underline-offset-4 hover:underline">
+            <Link prefetch={false} href={`/services/${service.key}`} className="font-semibold text-primary underline-offset-4 hover:underline">
               {t("serviceDetail.detailsCta")}
               <span className="sr-only">: {t(`services.${service.key}.title`)}</span>
             </Link>
           )}
           {actions &&
             (service.quoteCode ? (
-              <Link href={{ pathname: "/quote", query: { service: service.quoteCode } }} className="font-semibold text-primary underline-offset-4 hover:underline">
+              <Link prefetch={false} href={{ pathname: "/quote", query: { service: service.quoteCode } }} className="font-semibold text-primary underline-offset-4 hover:underline">
                 {t("servicesPage.quoteCta")}
               </Link>
             ) : (
-              <Link href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">
+              <Link prefetch={false} href="/contact" className="font-semibold text-primary underline-offset-4 hover:underline">
                 {t("servicesPage.askCta")}
               </Link>
             ))}

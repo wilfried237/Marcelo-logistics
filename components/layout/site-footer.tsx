@@ -15,7 +15,7 @@ function Column({ title, links, children }: { title: string; links: { href: stri
       <ul className="mt-4 space-y-3 text-sm">
         {links.map((link) => (
           <li key={link.href}>
-            <Link href={link.href} className={LINK}>
+            <Link prefetch={false} href={link.href} className={LINK}>
               {link.label}
             </Link>
           </li>

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { isAccountSystemAvailable, requireUser } from "@/lib/auth/session";
 import { AccountsUnavailable } from "@/components/app/auth-card";
 import { AreaShell } from "@/components/app/area-shell";
+import { clientNamespaces, pickMessages } from "@/lib/i18n/client-messages";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
@@ -35,8 +37,10 @@ export default async function PortalLayout({ children, params }: { children: Rea
     { href: "/portal/profile", label: t("nav.profile") },
   ];
   return (
-    <AreaShell locale={locale} title={t("title")} navLabel={t2("portalNav")} items={items} userLabel={user.email}>
-      {children}
-    </AreaShell>
+    <NextIntlClientProvider messages={pickMessages(await getMessages(), clientNamespaces("portal"))}>
+      <AreaShell locale={locale} title={t("title")} navLabel={t2("portalNav")} items={items} userLabel={user.email}>
+        {children}
+      </AreaShell>
+    </NextIntlClientProvider>
   );
 }

@@ -31,7 +31,7 @@ export async function AreaShell({
           {tn("skipToContent")}
         </a>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
-          <Link href="/" className="flex min-w-0 items-center gap-3 font-semibold">
+          <Link prefetch={false} href="/" className="flex min-w-0 items-center gap-3 font-semibold">
             <Logo className="h-10 w-auto shrink-0" />
             <span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">{title}</span>
           </Link>

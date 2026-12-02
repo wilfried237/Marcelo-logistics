@@ -19,6 +19,7 @@ export function AreaNav({ items, label }: { items: AreaNavItem[]; label: string 
           return (
             <li key={item.href}>
               <Link
+                prefetch={false}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(

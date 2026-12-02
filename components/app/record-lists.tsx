@@ -21,7 +21,7 @@ export function QuoteRequestList({
     <ul className="divide-y rounded-lg border bg-card">
       {items.map((item) => (
         <li key={item.reference}>
-          <Link href={`${hrefBase}/${item.reference}`} className="flex items-center gap-4 p-4 hover:bg-secondary/50">
+          <Link prefetch={false} href={`${hrefBase}/${item.reference}`} className="flex items-center gap-4 p-4 hover:bg-secondary/50">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-semibold">{item.reference}</span>
@@ -54,7 +54,7 @@ export function ShipmentList({
     <ul className="divide-y rounded-lg border bg-card">
       {items.map((item) => (
         <li key={item.reference}>
-          <Link href={`${hrefBase}/${item.reference}`} className="flex items-center gap-4 p-4 hover:bg-secondary/50">
+          <Link prefetch={false} href={`${hrefBase}/${item.reference}`} className="flex items-center gap-4 p-4 hover:bg-secondary/50">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-semibold">{item.reference}</span>
