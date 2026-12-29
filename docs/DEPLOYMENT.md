@@ -396,3 +396,10 @@ Order at activation (each step needs approval):
 4. Set `ENABLE_TRANSACTIONAL_EMAIL=true` and redeploy production.
 5. Check: submit a contact enquiry from an address you control, confirm the acknowledgement and the staff alert, then the Resend dashboard (delivered) and the staff Notifications page.
 
+## Supabase daily check (GitHub Actions)
+`.github/workflows/supabase-keepalive.yml` queries the database every day at 06:23 UTC so a Free project is not paused for inactivity. It calls Supabase directly, so it keeps working when Vercel is paused (the Vercel crons do not). It uses only the read-only `public_track_shipment()` function.
+
+1. In GitHub: Settings → Secrets and variables → Actions → New repository secret. Add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the public anon or publishable key; the script refuses a secret key).
+2. Actions tab → "Supabase daily check" → Run workflow, and confirm it is green.
+
+GitHub switches scheduled workflows off after 60 days without repository activity: open the Actions tab and enable it again.

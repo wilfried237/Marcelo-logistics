@@ -28,12 +28,10 @@ test.describe("prices", () => {
     await expect(main.getByText("Les prix affichés incluent la TVA applicable.")).toBeVisible();
   });
 
-  test("structured data is present, nonced and does not make the page indexable", async ({ page, request }) => {
+  test("structured data is present and does not make the page indexable", async ({ page, request }) => {
     await page.goto("/en/prices");
     const script = page.locator('script[type="application/ld+json"]');
     await expect(script).toHaveCount(1);
-    // Browsers hide the nonce attribute after parsing; the value stays on the element's property.
-    expect(await script.evaluate((el) => (el as HTMLScriptElement).nonce)).toBeTruthy();
     const text = (await script.textContent()) ?? "{}";
     const data = JSON.parse(text);
     expect(data["@type"]).toBe("OfferCatalog");

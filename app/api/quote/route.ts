@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
  * an unauthenticated GET, and calculated invented prices. It has been removed.
  *
  * Quote requests are submitted through the database-backed server action in
- * app/[locale]/(site)/quote/actions.ts. This endpoint only answers honestly
+ * app/[locale]/(live)/(site)/quote/actions.ts. This endpoint only answers honestly
  * that it does not accept submissions. There is deliberately no GET handler,
  * so any GET returns 405 and never exposes data.
  */

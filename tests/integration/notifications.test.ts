@@ -106,7 +106,7 @@ describe("staff notification history", () => {
     await listNotifications(db, staff, { status: "DEAD" });
     await listEmailsForShipment(db, staff, shipmentId);
     expect((await t.client.query("select id, status::text, attempts, next_attempt_at from public.email_deliveries order by id")).rows).toEqual(before);
-    for (const file of ["lib/services/notifications.ts", "app/[locale]/admin/(staff)/notifications/page.tsx"]) {
+    for (const file of ["lib/services/notifications.ts", "app/[locale]/(live)/admin/(staff)/notifications/page.tsx"]) {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/\.update(Many)?\(|\.create(Many)?\(|\.upsert\(|\.delete(Many)?\(|app_enqueue_email|processOutbox|"use server"/);
     }

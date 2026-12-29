@@ -51,7 +51,7 @@ test.describe("public pages", () => {
   });
 
   test("security headers are present", async ({ request }) => {
-    const response = await request.get("/en");
+    const response = await request.get("/en/login");
     const headers = response.headers();
     expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
     expect(headers["x-content-type-options"]).toBe("nosniff");
@@ -60,6 +60,26 @@ test.describe("public pages", () => {
     const scriptSrc = /script-src ([^;]+)/.exec(headers["content-security-policy"])?.[1] ?? "";
     expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9+/=]+'/);
     expect(scriptSrc).not.toContain("unsafe-inline");
+  });
+
+  test("public pages are served prebuilt, live pages are not cached", async ({ request }) => {
+    for (const path of ["/en", "/fr/faq", "/en/contact", "/en/services/vehicle", "/fr/does-not-exist"]) {
+      const headers = (await request.get(path)).headers();
+      expect(headers["x-nextjs-cache"] ?? headers["x-nextjs-prerender"], path).toBeTruthy();
+      expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
+    }
+    for (const path of ["/en/quote", "/en/track", "/en/login"]) {
+      const headers = (await request.get(path)).headers();
+      expect(headers["cache-control"], path).toContain("no-store");
+      expect(headers["content-security-policy"], path).toContain("'nonce-");
+    }
+  });
+
+  test("going from a public page to sign-in reloads the page, so the strict policy applies", async ({ page }) => {
+    await page.goto("/en");
+    const navigation = page.waitForResponse((r) => r.request().isNavigationRequest() && new URL(r.url()).pathname === "/en/quote");
+    await page.locator("main").getByRole("link", { name: /quote/i }).first().click();
+    expect((await navigation).headers()["content-security-policy"]).toContain("'nonce-");
   });
 
   test("pages hydrate under the nonce CSP without violations", async ({ page }) => {

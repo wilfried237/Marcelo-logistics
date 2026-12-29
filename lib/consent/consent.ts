@@ -65,7 +65,7 @@ export function parseConsent(value: string | undefined | null, now: Date = new D
   return { version, decidedAt, choices: { functional: match[2] === "1", analytics: match[3] === "1", marketing: match[4] === "1" } };
 }
 
-export function hasConsent(state: ConsentState | null, category: ConsentCategory): boolean {
+export function hasConsent(state: ConsentState | null | undefined, category: ConsentCategory): boolean {
   if (category === "necessary") return true;
   return state?.choices[category] === true;
 }

@@ -28,7 +28,7 @@ import {
   placeLegalHoldAction,
   releaseLegalHoldAction,
   restoreDocumentAction,
-} from "@/app/[locale]/admin/actions";
+} from "@/app/[locale]/(live)/admin/actions";
 
 /** Staff-initiated transitions only (customers accept/decline; expiry is automatic). */
 const STAFF_TARGETS = (from: QuoteStatus) => QUOTE_TRANSITIONS[from].filter((s) => s !== "ACCEPTED" && s !== "DECLINED" && s !== "EXPIRED" && s !== "QUOTED");

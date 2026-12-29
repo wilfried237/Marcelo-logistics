@@ -18,11 +18,11 @@ const PUBLIC = ["nav", "nav2", "header", "consent", "errorPage", "contactForm", 
 
 const AREAS = {
   public: [],
-  /** app/[locale]/(auth)/layout.tsx */
+  /** app/[locale]/(live)/(auth)/layout.tsx */
   auth: ["auth"],
-  /** app/[locale]/portal/layout.tsx */
+  /** app/[locale]/(live)/portal/layout.tsx */
   portal: ["portal.profile", "portal.quoteDetail", "portal.documents", "common", "quoteView", "documents.deletion"],
-  /** app/[locale]/admin/layout.tsx */
+  /** app/[locale]/(live)/admin/layout.tsx */
   admin: [
     "admin.quote",
     "admin.calc",
@@ -38,9 +38,9 @@ const AREAS = {
     "portal.documents",
     "quoteView",
   ],
-  /** app/[locale]/(site)/quote/page.tsx (quote wizard) */
+  /** app/[locale]/(live)/(site)/quote/page.tsx (quote wizard) */
   quote: ["quoteForm", "services", "home.services", "common", "catalogue"],
-  /** app/[locale]/(site)/quote/view/[token]/page.tsx */
+  /** app/[locale]/(live)/(site)/quote/view/[token]/page.tsx */
   quoteView: ["quoteView", "common"],
 } as const satisfies Record<string, readonly string[]>;
 

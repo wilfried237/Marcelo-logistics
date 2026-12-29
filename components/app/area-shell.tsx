@@ -3,7 +3,7 @@ import { LogOut } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
-import { logoutAction } from "@/app/[locale]/(auth)/actions";
+import { logoutAction } from "@/app/[locale]/(live)/(auth)/actions";
 import { AreaNav, type AreaNavItem } from "./area-nav";
 
 /** Shell for signed-in areas: compact header, section navigation, single <main>. */

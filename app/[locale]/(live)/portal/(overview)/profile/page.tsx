@@ -1,6 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { logoutAction } from "@/app/[locale]/(auth)/actions";
+import { logoutAction } from "@/app/[locale]/(live)/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/lib/db/client";
 import { pageUser } from "@/lib/auth/page-user";

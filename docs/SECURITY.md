@@ -25,7 +25,7 @@ This is an engineering review, **not** a legal compliance assessment. GDPR oblig
 | CSRF | Server Actions (Next.js origin check); the document upload route `POST /api/documents` checks that the Origin matches the host; no state-changing GET handlers except authenticated cron jobs; legacy API write methods removed (405) | — | API route tests |
 | Cookies | Supabase session cookies set by `@supabase/ssr` (HttpOnly not applicable to its design; `SameSite=Lax`, `Secure` on HTTPS) | `lib/supabase/*` | review |
 | Errors | Database errors mapped to stable codes; generic error page; no stack traces or SQL in responses | `lib/db/errors.ts`, `app/[locale]/error.tsx` | review |
-| Headers | **Nonce-based CSP** per request: `script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` for scripts (style-src keeps it for React/Radix style attributes); `frame-ancestors 'none'`, `object-src 'none'`; `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, COOP, `Permissions-Policy`; HSTS on HTTPS; no `X-Powered-By` | `proxy.ts`, `lib/security/headers.ts` | unit tests; E2E checks every script carries the nonce and pages hydrate with no CSP violation |
+| Headers | **Nonce-based CSP** per request on live pages (quote, tracking, sign-in, portal, staff; `lib/security/areas.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` for scripts (style-src keeps it for React/Radix style attributes); `frame-ancestors 'none'`, `object-src 'none'`; `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, COOP, `Permissions-Policy`; HSTS on HTTPS; no `X-Powered-By` | `proxy.ts`, `lib/security/headers.ts` | unit tests; E2E checks every script carries the nonce and pages hydrate with no CSP violation |
 | Feature flags | All default off; demo data and preview areas never in production builds | `lib/config/flags.ts` | unit tests |
 | Content integrity | No fabricated claims (static check + E2E); the launch build (`RELEASE_BUILD=true`) fails while owner placeholders remain; pre-launch builds are not indexed | `scripts/check-*.mjs` | quality-gate tests, E2E |
 
@@ -38,7 +38,7 @@ This is an engineering review, **not** a legal compliance assessment. GDPR oblig
 ## Known gaps and follow-ups
 | # | Gap | Status / plan |
 |---|---|---|
-| G-1 | CSP allowed inline scripts | **Closed**: nonce-based CSP |
+| G-1 | CSP allowed inline scripts | **Closed on live pages**: nonce-based CSP. Static public pages allow same-origin and inline scripts (`publicPageCsp`), because prebuilt HTML cannot carry a per-request nonce; they show no visitor-supplied content or account data |
 | G-2 | RLS only tested on PGlite | **Closed**: also tested on a real local Supabase stack. Hosted project still untested (R-02) |
 | G-3 | Real Supabase Auth flows untested | **Mostly closed**: sign-in, wrong password, password policy, recovery tokens (single use), sign-out revocation, invitation and sign-up rejection tested on the local Auth server. Email *delivery* to a real inbox is untested (no verified domain, C-02) |
 | G-4 | Login brute force relied only on Supabase limits | **Closed**: app-level persistent limits added. Review Supabase's own limits at project creation |

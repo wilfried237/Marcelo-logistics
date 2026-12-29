@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, createNonce, forwardRequestHeaders, securityHeaders } from "@/lib/security/headers";
+import { contentSecurityPolicy, createNonce, forwardRequestHeaders, publicPageCsp, securityHeaders } from "@/lib/security/headers";
 
 const local = { development: false, https: false };
 const csp = (o: Partial<typeof local> & { supabaseUrl?: string } = {}) => contentSecurityPolicy({ ...local, ...o, nonce: "abc123==" });
@@ -11,6 +11,17 @@ describe("content security policy", () => {
     expect(script).toContain("'strict-dynamic'");
     expect(script).not.toContain("unsafe-inline");
     expect(script).not.toContain("unsafe-eval");
+  });
+
+  it("never falls back to inline scripts on live pages when the nonce is missing", () => {
+    expect(() => contentSecurityPolicy({ ...local, nonce: "" })).toThrow();
+  });
+
+  it("static public pages allow only same-origin and inline scripts, with every other rule unchanged", () => {
+    const policy = publicPageCsp(local);
+    expect(/script-src ([^;]+)/.exec(policy)![1]).toBe("'self' 'unsafe-inline'");
+    const others = (p: string) => p.split("; ").filter((d) => !d.startsWith("script-src"));
+    expect(others(policy)).toEqual(others(csp()));
   });
 
   it("forbids framing and plugin content", () => {
