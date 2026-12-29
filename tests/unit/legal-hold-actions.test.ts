@@ -14,7 +14,7 @@ vi.mock("@/lib/services/legal-holds", () => ({
   releaseLegalHold: async (_db: unknown, user: AppUser, input: unknown) => (state.calls.push(["release", user.id, input]), { ok: true }),
 }));
 
-const { placeLegalHoldAction, releaseLegalHoldAction } = await import("@/app/[locale]/admin/actions");
+const { placeLegalHoldAction, releaseLegalHoldAction } = await import("@/app/[locale]/(live)/admin/actions");
 const as = (role: AppUser["role"]): AppUser => ({ id: `00000000-0000-4000-8000-00000000000${role === "admin" ? 1 : role === "staff" ? 2 : 3}`, email: `${role}@example.test`, role, customerId: null });
 const form = (fields: Record<string, string>) => {
   const fd = new FormData();

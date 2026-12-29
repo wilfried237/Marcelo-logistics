@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/app/alert";
 import { FormField, inputClassName, selectClassName } from "@/components/app/form-field";
 import { Link } from "@/i18n/navigation";
-import { submitContactAction, type ContactActionResult } from "@/app/[locale]/(site)/contact/actions";
+import { submitContactAction, type ContactActionResult } from "@/app/[locale]/(public)/(site)/contact/actions";
 
 /** Contact form: validated on the server, persisted before success is shown. */
 export function ContactForm() {

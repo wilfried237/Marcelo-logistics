@@ -8,8 +8,8 @@ import { isHttpsDeployment } from "./lib/config/https";
 const handleI18nRouting = createMiddleware(routing);
 
 /**
- * Next.js 16 proxy (formerly middleware), Node.js runtime. Runs before every
- * page request: locale routing, session refresh (signed-in areas only, see
+ * Next.js 16 proxy (formerly middleware), Node.js runtime. Runs before
+ * live pages and language redirects only (see config below): locale routing, session refresh (signed-in areas only, see
  * needsSessionRefresh) and the per-request CSP.
  */
 export default async function proxy(request: NextRequest) {
@@ -38,10 +38,16 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Locale handling for pages only. Excluded:
-  // - /api and /api/*  (route handlers must never be redirected to /{locale}/api)
-  // - Next.js internals (/_next, /_vercel)
-  // - any path containing a dot (static files such as /LOGO.png)
-  // "api(?:/|$)" is deliberately strict so a future page such as /api-docs keeps locale handling.
-  matcher: ["/((?!api(?:/|$)|_next|_vercel|.*\\..*).*)"],
+  // Static public pages (/en, /fr/faq...) are NOT listed, so visiting them runs
+  // no code. The proxy runs only for:
+  // 1. paths without a language ("/", "/quote"), redirected to /{locale}/...;
+  //    excluded: /api, Next.js internals, static files (any dot), paths that
+  //    already have a language, and WordPress probes (/wp-admin, /wp-login).
+  //    "(?:/|$)" is deliberately strict so /api-docs or /enquiry still count as pages;
+  // 2. live pages, which need the session refresh and the CSP nonce. Keep the
+  //    list equal to lib/security/areas.ts (tests/unit/proxy-matcher.test.ts).
+  matcher: [
+    "/((?!api(?:/|$)|_next|_vercel|wp-|en(?:/|$)|fr(?:/|$)|.*\\..*).*)",
+    "/(en|fr)/(quote|track|login|register|forgot-password|reset-password|portal|admin|dashboard)/:path*",
+  ],
 };

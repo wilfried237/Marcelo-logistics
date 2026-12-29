@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import { useTranslations } from "next-intl";
 import { setRequestLocale } from "next-intl/server";
 import { use } from "react";
 import { Link } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { ServiceGrid } from "@/components/services/service-grid";
 import { TrackSearch } from "@/components/tracking/track-search";
@@ -9,6 +11,9 @@ import { PHOTOS, Photo } from "@/components/brand/photos";
 import { Illustration, type IllustrationName } from "@/components/brand/illustration";
 import { DepartureSchedule } from "@/components/schedule/departure-schedule";
 import { ContactChannels } from "@/components/contact/contact-channels";
+
+/** hreflang for the home page. The other pages' language alternates are in app/sitemap.ts. */
+export const metadata: Metadata = { alternates: { languages: Object.fromEntries(routing.locales.map((l) => [l, `/${l}`])) } };
 
 /** One illustration per quote step (home.process.step1..4). */
 const PROCESS_STEPS = ["requestQuote", "teamReview", "quoteReceived", "tracking"] as const satisfies readonly IllustrationName[];

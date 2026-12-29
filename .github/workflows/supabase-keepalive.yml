@@ -1,0 +1,33 @@
+name: Supabase daily check
+
+# Keeps the Free Supabase project from being paused for inactivity and reports
+# when the database stops answering (GitHub emails a failed scheduled run).
+# Needs two repository secrets: SUPABASE_URL and SUPABASE_ANON_KEY (the public
+# key, never the service-role key).
+#
+# GitHub switches scheduled workflows off after 60 days without repository
+# activity. Turn it back on from the Actions tab if that happens.
+on:
+  schedule:
+    - cron: "23 6 * * *" # daily, 06:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Query the database
+        run: node scripts/supabase-keepalive.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}

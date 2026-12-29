@@ -2,8 +2,8 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { isAuthConfigured, isDatabaseConfigured } from "@/lib/config/env";
 
-/** Public website shell: header, main landmark, footer. */
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
+/** Website shell: header, main landmark, footer. */
+export function SiteShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <SiteHeader showAccount={isAuthConfigured() && isDatabaseConfigured()} />

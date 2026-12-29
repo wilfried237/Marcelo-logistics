@@ -14,7 +14,7 @@ import { SERVICE_CODES, type ServiceCode } from "@/lib/domain/services";
 import { quoteRequestInputSchema } from "@/lib/domain/quote-schema";
 import { findEntry, isSelectableFor, requiresQuotation, selectableEntriesFor, type CatalogueEntry } from "@/lib/domain/catalogue";
 import { usePriceText } from "@/components/pricing/price-table";
-import { submitQuoteAction, type QuoteActionResult } from "@/app/[locale]/(site)/quote/actions";
+import { submitQuoteAction, type QuoteActionResult } from "@/app/[locale]/(live)/(site)/quote/actions";
 import { cn } from "@/lib/utils";
 
 type ItemValues = {

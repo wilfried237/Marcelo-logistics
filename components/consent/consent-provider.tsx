@@ -1,18 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import {
+  CONSENT_COOKIE,
   consentCookieString,
   cookiesToRemove,
   hasConsent,
   newConsent,
+  parseConsent,
   type ConsentCategory,
   type ConsentChoices,
   type ConsentState,
 } from "@/lib/consent/consent";
 
 interface ConsentContextValue {
-  consent: ConsentState | null;
+  /** undefined until the browser has read the cookie; null when no choice was made. */
+  consent: ConsentState | null | undefined;
   save: (choices: ConsentChoices) => void;
   preferencesOpen: boolean;
   openPreferences: () => void;
@@ -29,12 +32,20 @@ function deleteCookie(name: string) {
   }
 }
 
+const noSubscription = () => () => {};
+const readConsentCookie = () => document.cookie.split("; ").find((c) => c.startsWith(`${CONSENT_COOKIE}=`))?.slice(CONSENT_COOKIE.length + 1) ?? "";
+const notReadYet = () => undefined;
+
 /**
- * Holds the visitor's choice. The initial value is read on the server from the
- * request cookie, so a returning visitor never sees the banner flash.
+ * Holds the visitor's choice. The cookie is read in the browser, not on the
+ * server, so public pages can be static. Until it is read the choice is
+ * undefined and no banner shows, so a returning visitor never sees it flash.
  */
-export function ConsentProvider({ initial, children }: { initial: ConsentState | null; children: React.ReactNode }) {
-  const [consent, setConsent] = useState<ConsentState | null>(initial);
+export function ConsentProvider({ children }: { children: React.ReactNode }) {
+  const cookie = useSyncExternalStore<string | undefined>(noSubscription, readConsentCookie, notReadYet);
+  const [saved, setSaved] = useState<ConsentState | null>(null);
+  const stored = useMemo(() => (cookie === undefined ? undefined : parseConsent(cookie)), [cookie]);
+  const consent = saved ?? stored;
   const [preferencesOpen, setPreferencesOpen] = useState(false);
 
   const save = useCallback((choices: ConsentChoices) => {
@@ -43,7 +54,7 @@ export function ConsentProvider({ initial, children }: { initial: ConsentState |
     // Withdrawal is as effective as refusal: cookies of refused categories are removed now,
     // and <ConsentGate> unmounts anything that depended on them.
     for (const name of cookiesToRemove(choices)) deleteCookie(name);
-    setConsent(state);
+    setSaved(state);
     setPreferencesOpen(false);
     window.dispatchEvent(new CustomEvent("ml:consent-change", { detail: { choices } }));
   }, []);

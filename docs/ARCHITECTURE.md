@@ -7,14 +7,16 @@ Next.js 16.4 App Router (Turbopack builds; `proxy.ts` on the Node.js runtime) ·
 
 ## Request flow
 ```
-Browser ──► proxy.ts (Next.js 16 proxy, formerly middleware; Node.js runtime)
-            ├─ per-request CSP nonce (script-src nonce + strict-dynamic; pages render dynamically)
-            ├─ next-intl locale routing (pages only; /api, /_next, files excluded)
+Browser ──► public pages: prebuilt HTML from the CDN, no proxy and no function
+        ──► proxy.ts (Next.js 16 proxy, Node.js runtime): live pages and paths without a language only
+            ├─ per-request CSP nonce (script-src nonce + strict-dynamic; live pages render dynamically)
+            ├─ next-intl locale routing ("/" and unprefixed paths)
             └─ Supabase session refresh (cookies only; no authorisation here), only when a
                sb-…-auth-token cookie is present AND the path is /{locale}/(portal|admin|dashboard|
                login|register|forgot-password|reset-password); public pages make no Supabase call
         ──► app/[locale]/
-            (site)/   public pages: home, services, quote, track, track/[ref], about, faq, privacy, terms*, contact
+            (public)/ static root layout: home, services, prices, guides, about, faq, privacy, terms*, contact, 404
+            (live)/   per-request root layout, everything below plus quote and track:
             (auth)/   login, register, forgot-password, reset-password  (+ actions.ts)
             portal/   customer area: requireUser in layout AND each page
             admin/    staff area: requireRole(staff|admin); users = admin only
@@ -27,7 +29,7 @@ Browser ──► proxy.ts (Next.js 16 proxy, formerly middleware; Node.js runti
 ```
 `*` terms returns 404 until legally approved.
 
-Proxy scope: router prefetch requests are NOT excluded from the matcher, because pages that do not call `setRequestLocale` (e.g. terms) rely on the locale header set by next-intl in the proxy, and a prefetched RSC payload is reused on navigation. Shared link lists (footer, header, area navigation, record lists, service grid) use `prefetch={false}` instead, so each visible link no longer costs a proxy run and a function invocation.
+**Static and live pages.** Pages in `(public)` are built once and use no Vercel compute per visit; the build fails if one reads cookies, headers or the query string (`dynamic = "error"`). Pages in `(live)` render per request. A new live page needs its first path segment in `lib/security/areas.ts` and in the `proxy.ts` matcher (`tests/unit/proxy-matcher.test.ts` checks both). The two groups are separate root layouts, so moving between them is a full page load and the strict policy always applies on live pages. Public pages read environment variables at build time: redeploy after changing one. Unknown paths under a language are rewritten to one prebuilt 404. Shared link lists use `prefetch={false}`.
 
 Client messages: the root layout passes only the namespaces public client components use; the auth, portal and admin layouts and the two quote pages wrap their content in a nested `NextIntlClientProvider` with their extra namespaces (`lib/i18n/client-messages.ts`; nested providers replace, not merge, so each list includes the public set). Server components still translate with the full catalogue. `tests/unit/client-messages.test.ts` fails when a client component uses a namespace its provider does not pass.
 

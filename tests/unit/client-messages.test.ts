@@ -73,11 +73,11 @@ function usedNamespaces(file: string): string[] {
 
 function areaOf(entry: string): ClientMessageArea {
   const p = posix(entry);
-  if (p.startsWith("app/[locale]/(auth)/")) return "auth";
-  if (p.startsWith("app/[locale]/portal/")) return "portal";
-  if (p.startsWith("app/[locale]/admin/")) return "admin";
-  if (p === "app/[locale]/(site)/quote/page.tsx") return "quote";
-  if (p === "app/[locale]/(site)/quote/view/[token]/page.tsx") return "quoteView";
+  if (p.startsWith("app/[locale]/(live)/(auth)/")) return "auth";
+  if (p.startsWith("app/[locale]/(live)/portal/")) return "portal";
+  if (p.startsWith("app/[locale]/(live)/admin/")) return "admin";
+  if (p === "app/[locale]/(live)/(site)/quote/page.tsx") return "quote";
+  if (p === "app/[locale]/(live)/(site)/quote/view/[token]/page.tsx") return "quoteView";
   return "public";
 }
 

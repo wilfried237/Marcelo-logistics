@@ -1,16 +1,24 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
-import { securityHeaders } from "./lib/security/headers";
+import { publicPageCsp, securityHeaders } from "./lib/security/headers";
+import { LIVE_SEGMENTS } from "./lib/security/areas";
+import { routing } from "./i18n/routing";
 import { isHttpsDeployment } from "./lib/config/https";
 
-const headers = securityHeaders({
+const headerOptions = {
   development: process.env.NODE_ENV === "development",
   // Vercel always serves HTTPS; other hosts opt in with APP_HTTPS=true. Local
   // `next start` is plain HTTP, where HSTS and upgrade-insecure-requests would
   // break the site.
   https: isHttpsDeployment(),
   supabaseUrl: process.env.SUPABASE_URL || undefined,
-});
+};
+const headers = securityHeaders(headerOptions);
+
+const locales = routing.locales.join("|");
+// Every page except the live ones, whose nonce policy comes from proxy.ts.
+const staticPages = `/:locale(${locales})/:path((?!(?:${LIVE_SEGMENTS.join("|")})(?:/|$)).*)`;
+const staticPageCsp = [{ key: "Content-Security-Policy", value: publicPageCsp(headerOptions) }];
 
 // Public files without a content hash in their name (logo, illustrations,
 // photography): a day fresh, then served stale while the browser revalidates.
@@ -36,9 +44,19 @@ const nextConfig: NextConfig = {
     qualities: [75],
     minimumCacheTTL: 2678400, // 31 days
   },
+  async rewrites() {
+    return {
+      beforeFiles: [],
+      afterFiles: [],
+      // Only paths that match no page: the prebuilt, localised 404 (status 404).
+      fallback: [{ source: `/:locale(${locales})/:path*`, destination: "/:locale/page-not-found" }],
+    };
+  },
   async headers() {
     return [
       { source: "/:path*", headers },
+      { source: `/:locale(${locales})`, headers: staticPageCsp },
+      { source: staticPages, headers: staticPageCsp },
       // Real files only (an extension is required), so a locale redirect for a path without one never gets a public cache header.
       { source: `/brand/:file(.+\\.(?:${publicAssetExtensions}))`, headers: [publicAssetCache] },
       { source: `/images/:file(.+\\.(?:${publicAssetExtensions}))`, headers: [publicAssetCache] },
