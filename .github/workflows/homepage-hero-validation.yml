@@ -1,0 +1,53 @@
+name: Homepage hero validation
+
+on:
+  push:
+    branches:
+      - design/homepage-hero-refresh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homepage-hero-validation
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Build-time placeholders only. No production secrets or database URLs.
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_ANON_KEY: validation-placeholder
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: validation-placeholder
+      NODE_ENV: production
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma client and run prebuild guards
+        run: npm run prebuild
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Translation and security checks
+        run: |
+          npm run check:i18n
+          npm run check:security
+          npm run check:owner
+      - name: Unit and integration tests
+        run: npm test
+      - name: Next.js production build
+        # Invoke Next directly to avoid npm's postbuild hook, which can run
+        # production database migrations on Vercel production deployments.
+        run: npx next build --turbopack
