@@ -36,38 +36,71 @@ export default function HomePage({ params }: { params: Promise<{ locale: string 
 
   return (
     <>
-      <section className="bg-ink text-ink-foreground">
-        <div className="mx-auto grid max-w-7xl lg:grid-cols-12 lg:items-center">
-          <div className="px-4 pt-10 pb-10 md:px-6 md:pt-14 md:pb-14 lg:col-span-5 lg:py-24 lg:pr-10">
-            <div className="max-w-xl">
-              <h1 className="text-4xl font-bold tracking-tight md:text-5xl">{t("hero.title")}</h1>
-              <p className="mt-5 text-lg text-ink-muted">{t("hero.subtitle")}</p>
-              <div className="mt-8 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-6">
-                <Button asChild size="lg">
-                  <Link href="/quote" prefetch={false}>
-                    {t("hero.quoteCta")}
-                  </Link>
-                </Button>
-                <a href="#track" className="font-semibold text-ink-foreground underline underline-offset-4 hover:text-brand">
-                  {t("hero.trackCta")}
-                </a>
-              </div>
-              <ul className="mt-10 flex flex-col gap-2 border-t border-ink-foreground/15 pt-6 text-sm text-ink-muted sm:flex-row sm:flex-wrap sm:gap-x-6">
-                <li>{t("hero.factPlaces")}</li>
-                <li>{t("hero.factDepartures")}</li>
-                <li>{t("hero.factPayment")}</li>
-              </ul>
+      <section className="relative isolate min-h-[620px] overflow-hidden bg-ink text-ink-foreground lg:min-h-[650px]">
+        <Photo
+          src={PHOTOS.containerShip.src}
+          alt={media(PHOTOS.containerShip.altKey)}
+          sizes="100vw"
+          priority
+          className="absolute inset-0 h-full w-full rounded-none bg-ink"
+          imageClassName="h-full min-h-[620px] w-full object-cover object-center lg:min-h-[650px]"
+        />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-ink/95 via-ink/75 to-ink/35" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink/55 via-transparent to-ink/15" />
+
+        <div className="relative mx-auto grid min-h-[620px] max-w-7xl items-center gap-10 px-4 py-14 md:px-6 lg:min-h-[650px] lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.75fr)] lg:gap-16 lg:py-20">
+          <div className="max-w-2xl">
+            <p className="mb-5 text-xs font-semibold uppercase tracking-[0.22em] text-sky-200">
+              {t("hero.factPlaces")}
+            </p>
+            <h1 className="max-w-2xl text-4xl font-bold leading-[1.06] tracking-tight text-white sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+              {t("hero.title")}
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-white/80 md:text-xl">
+              {t("hero.subtitle")}
+            </p>
+            <div className="mt-9 flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+              <Button asChild size="lg" className="min-h-12 rounded-lg px-7 shadow-lg shadow-sky-950/20">
+                <Link href="/quote" prefetch={false}>
+                  {t("hero.quoteCta")}
+                </Link>
+              </Button>
+              <a href="#track" className="font-semibold text-white underline decoration-white/70 underline-offset-4 transition-colors hover:text-sky-200">
+                {t("hero.trackCta")}
+              </a>
             </div>
           </div>
-          {/* The ship sits centred in the frame, so a centred crop keeps it whole at every ratio. */}
-          <Photo
-            src={PHOTOS.containerShip.src}
-            alt={media(PHOTOS.containerShip.altKey)}
-            sizes="(min-width: 1024px) 58vw, 100vw"
-            priority
-            className="rounded-none bg-ink lg:col-span-7"
-            imageClassName="aspect-video object-center sm:aspect-[21/9] lg:aspect-[4/3]"
-          />
+
+          <aside aria-label={t("hero.quoteCta")} className="w-full max-w-md justify-self-start rounded-2xl border border-white/50 bg-white/95 p-6 text-foreground shadow-2xl shadow-slate-950/25 backdrop-blur-sm sm:p-8 lg:justify-self-end">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              Marchelo Logistics
+            </p>
+            <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+              {t("hero.quoteCta")}
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+              {t("hero.subtitle")}
+            </p>
+            <ul className="mt-6 divide-y divide-border border-y border-border text-sm">
+              <li className="flex items-start gap-3 py-4">
+                <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                <span>{t("hero.factPlaces")}</span>
+              </li>
+              <li className="flex items-start gap-3 py-4">
+                <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                <span>{t("hero.factDepartures")}</span>
+              </li>
+              <li className="flex items-start gap-3 py-4">
+                <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                <span>{t("hero.factPayment")}</span>
+              </li>
+            </ul>
+            <Button asChild size="lg" className="mt-6 min-h-12 w-full rounded-lg">
+              <Link href="/quote" prefetch={false}>
+                {t("hero.quoteCta")}
+              </Link>
+            </Button>
+          </aside>
         </div>
       </section>
 
