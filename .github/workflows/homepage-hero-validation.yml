@@ -23,7 +23,6 @@ jobs:
       SUPABASE_ANON_KEY: validation-placeholder
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: validation-placeholder
-      NODE_ENV: production
     steps:
       - name: Check out branch
         uses: actions/checkout@v4
